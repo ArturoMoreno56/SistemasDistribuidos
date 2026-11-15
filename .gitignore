@@ -1,0 +1,20 @@
+node_modules/
+*.log
+*.zip
+.claude/
+.vscode/
+Thumbs.db
+
+# ---- Nodo: carpetas propias de cada equipo (vacias en el repositorio) ----
+nodo/config.json
+nodo/llama.cpp/*
+nodo/modelos/*
+nodo/descargas/*
+nodo/logs/*
+!nodo/*/.gitkeep
+
+# ---- Balanceador: datos reales (usuarios, conversaciones, consultas) ----
+balanceador/datos/
+
+# Claves de API para la comparacion con la nube
+.env

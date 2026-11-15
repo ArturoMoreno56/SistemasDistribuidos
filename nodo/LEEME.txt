@@ -1,0 +1,58 @@
+KIT DEL NODO - Cluster Alan
+===========================
+
+PRIMERA VEZ EN UN EQUIPO (sirve igual para el nodo 2, 3, 4...)
+  1. Aceptar la invitacion a la red Tailscale del grupo (la manda Arturo).
+  2. Actualizar el driver de la GPU (NVIDIA o AMD Adrenalin) y reiniciar.
+  3. Descargar el repositorio COMPLETO (hace falta cluster.json, que esta
+     un nivel arriba de esta carpeta). NO ponerlo dentro de OneDrive.
+  4. Si hay un antivirus de terceros (Norton, Avast, Kaspersky...), agregar
+     una EXCLUSION para la carpeta del proyecto. Si no, pone en cuarentena
+     llama-server.exe. Windows Defender no hace falta tocarlo.
+  5. Doble clic en  nodo\INSTALAR.bat
+     - Instala lo que falte: Git, Node.js LTS y Tailscale (winget).
+     - Si Tailscale no esta conectado, abre el navegador para iniciar sesion.
+     - Revisa la GPU y el driver.
+     - Descarga llama.cpp para esa GPU (CUDA o Vulkan) y el modelo (~4,7 GB),
+       verifica el sha256, mide la velocidad, genera la configuracion y
+       abre el firewall (pide permiso de administrador).
+  Si algo falla, el instalador dice que falta. Arreglarlo y volver a hacer
+  doble clic: no repite lo que ya hizo y continua las descargas cortadas.
+
+  Alternativa desde Git Bash:   bash instalar-nodo.sh [--sin-benchmark]
+
+USAR EL NODO
+  Iniciar:  doble clic en  nodo\iniciar-nodo.bat
+            (dejar la ventana abierta; Ctrl+C para apagar)
+  Probar:   bash probar-nodo.sh                -> este equipo
+            bash probar-nodo.sh 100.x.y.z      -> otro nodo
+            bash probar-nodo.sh --todos        -> todos los equipos de la red
+  Logs:     nodo\logs\
+
+  El nodo se anuncia solo al coordinador (direccion en cluster.json).
+  No hay que avisarle ni tocar nada en el balanceador.
+
+CARPETAS (todo dentro del proyecto, nada en el Escritorio ni en otro lado)
+  cluster.json          COMPARTIDO: version de llama.cpp, modelo y su sha256,
+                        contexto, puertos, coordinador.
+  nodo\*.js *.sh *.bat  COMPARTIDO: los scripts, se ejecutan desde aca.
+  nodo\llama.cpp\       DE CADA EQUIPO (vacias en el repositorio, las llena
+  nodo\modelos\         el instalador; git las ignora):
+  nodo\descargas\         llama.cpp segun la GPU, el modelo, los zip
+  nodo\logs\              descargados, los registros
+  nodo\config.json        y la configuracion de este equipo.
+  config.json se regenera en cada instalacion: no editarlo a mano (salvo
+  "argumentosExtra", que se conserva). El id del nodo es el nombre del
+  equipo en Tailscale, que es unico dentro de la red. Las rutas son
+  relativas: se puede mover la carpeta del proyecto sin reinstalar.
+
+ACTUALIZAR
+  git pull  y volver a ejecutar INSTALAR.bat en cada equipo.
+  Si se cambia algo de cluster.json, reinstalar TODOS los nodos.
+
+IMPORTANTE
+  - No editar los .sh con el Bloc de notas: si quedan con finales de linea
+    de Windows (CRLF), Git Bash falla. Usar VS Code. (.gitattributes ya
+    fuerza LF al clonar con git.)
+  - No cambiar la version de llama.cpp ni el modelo en un solo equipo:
+    se cambian en cluster.json, para todos a la vez.
