@@ -1,0 +1,14 @@
+{
+  "name": "alan-balanceador",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Balanceador del cluster Alan. Sin dependencias.",
+  "main": "servidor.js",
+  "scripts": {
+    "start": "node servidor.js",
+    "test": "node pruebas/probar-balanceador.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

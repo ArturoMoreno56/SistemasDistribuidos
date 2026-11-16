@@ -1,0 +1,212 @@
+'use strict';
+/*
+ * Registro dinamico de nodos por latidos (RF-21, RF-22, RNF-03, RNF-13).
+ *
+ * No hay lista fija: un nodo existe mientras late. El primer latido lo da de alta,
+ * y si pasa expiracionNodoMs sin latir sale de la lista. Los nodos con otro modelo,
+ * otra version de llama.cpp u otro contexto se rechazan y quedan en una lista
+ * aparte, solo para poder mostrarlos.
+ *
+ * Lo unico que se guarda en disco es el numero de cada nodo (datos/nodos.json), para que
+ * "Nodo 1" sea siempre el mismo equipo en la web aunque se reinicie el balanceador. No es
+ * una lista de nodos: un equipo que no late no existe para el balanceador.
+ */
+
+const path = require('path');
+const cfg = require('./config');
+const almacen = require('./almacen');
+const { log } = require('./log');
+
+const nodos = new Map();      // id -> { id, numero, info, primerLatido, ultimoLatido, penalizadoHasta, fallos, ultimoError, atendidas }
+const rechazados = new Map(); // id -> { id, gpu, motivo, ultimoLatido }
+const oyentes = [];           // funciones a llamar cuando cambia que nodos pueden atender
+const eventos = [];           // altas, bajas y cambios de estado, el mas nuevo primero
+const MAX_EVENTOS = 100;
+let secuenciaEventos = 0;
+
+const RUTA_NUMEROS = path.join(cfg.dirDatos, 'nodos.json');
+let numeros = null;           // id -> numero
+
+const ESTADOS = ['cargando', 'listo', 'sin_respuesta', 'caido'];
+
+function alCambiar(fn) { oyentes.push(fn); }
+function avisar() { for (const fn of oyentes) fn(); }
+
+function numeroDe(id) {
+  if (!numeros) numeros = almacen.leerJson(RUTA_NUMEROS, {});
+  if (!numeros[id]) {
+    numeros[id] = Math.max(0, ...Object.values(numeros)) + 1;
+    try { almacen.escribirJson(RUTA_NUMEROS, numeros); } catch (e) { log(`ERROR: no se pudo guardar ${RUTA_NUMEROS}: ${e.message}`); }
+  }
+  return numeros[id];
+}
+
+// Queda en el log de la consola y en la lista de eventos que muestra el monitoreo.
+function anotar(tipo, id, texto) {
+  log(texto);
+  eventos.unshift({
+    n: ++secuenciaEventos, fecha: new Date().toISOString(), tipo, nodo: id,
+    numero: numeros && numeros[id] ? numeros[id] : null, texto,
+  });
+  if (eventos.length > MAX_EVENTOS) eventos.length = MAX_EVENTOS;
+}
+
+const texto = (v, max = 200) => (typeof v === 'string' ? v.slice(0, max) : null);
+const numero = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+function urlHttp(v) {
+  try {
+    const u = new URL(v);
+    return u.protocol === 'http:' ? u.origin : null;
+  } catch { return null; }
+}
+
+// Metricas de hardware del latido (RF-18). Un valor que el nodo no puede leer llega como null.
+function sanearMetricas(m) {
+  if (!m || typeof m !== 'object') return null;
+  return {
+    fuente: texto(m.fuente, 40),
+    gpuPorcentaje: numero(m.gpuPorcentaje),
+    vramUsadaMB: numero(m.vramUsadaMB),
+    vramTotalMB: numero(m.vramTotalMB),
+    temperaturaC: numero(m.temperaturaC),
+    potenciaW: numero(m.potenciaW),
+    cpuPorcentaje: numero(m.cpuPorcentaje),
+    ramUsadaMB: numero(m.ramUsadaMB),
+    ramTotalMB: numero(m.ramTotalMB),
+  };
+}
+
+// Deja solo los campos del contrato (CLAUDE.md, seccion 5), con el tipo esperado.
+function sanear(l) {
+  return {
+    id: texto(l.id, 64),
+    version: texto(l.version, 32),
+    urlInferencia: urlHttp(l.urlInferencia),
+    urlAgente: urlHttp(l.urlAgente),
+    gpu: texto(l.gpu),
+    backend: texto(l.backend, 32),
+    vramMB: numero(l.vramMB),
+    modelo: texto(l.modelo),
+    llamaTag: texto(l.llamaTag, 32),
+    contextoPorConsulta: numero(l.contextoPorConsulta),
+    paralelo: numero(l.paralelo),
+    tokensPorSegundo: numero(l.tokensPorSegundo),
+    estado: ESTADOS.includes(l.estado) ? l.estado : 'caido',
+    reinicios: numero(l.reinicios) || 0,
+    segundosActivo: numero(l.segundosActivo) || 0,
+    metricas: sanearMetricas(l.metricas),
+  };
+}
+
+// Devuelve el motivo por el que el nodo no puede entrar al cluster, o null si esta bien.
+function motivoRechazo(info) {
+  if (!info.urlInferencia) return 'falta urlInferencia (el nodo no encontro su IP de Tailscale)';
+  if (!Number.isInteger(info.paralelo) || info.paralelo < 1) return 'el campo "paralelo" no es valido';
+  if (info.modelo !== cfg.modelo) return `modelo distinto: tiene "${info.modelo}" y el cluster usa "${cfg.modelo}"`;
+  if (info.llamaTag !== cfg.llamaTag) return `version de llama.cpp distinta: tiene "${info.llamaTag}" y el cluster usa "${cfg.llamaTag}"`;
+  if (info.contextoPorConsulta !== cfg.contextoPorConsulta) {
+    return `contexto distinto: tiene ${info.contextoPorConsulta} y el cluster usa ${cfg.contextoPorConsulta}`;
+  }
+  return null;
+}
+
+// Procesa un latido. Devuelve { ok: true } o { ok: false, estadoHttp, error }.
+function recibirLatido(cuerpo) {
+  if (!cuerpo || typeof cuerpo !== 'object') return { ok: false, estadoHttp: 400, error: 'latido sin datos' };
+  const info = sanear(cuerpo);
+  if (!info.id) return { ok: false, estadoHttp: 400, error: 'latido sin "id"' };
+  const ahora = Date.now();
+
+  const motivo = motivoRechazo(info);
+  if (motivo) {
+    const previo = rechazados.get(info.id);
+    if (!previo || previo.motivo !== motivo) anotar('rechazo', info.id, `Nodo "${info.id}" RECHAZADO: ${motivo}`);
+    rechazados.set(info.id, { id: info.id, gpu: info.gpu, motivo, ultimoLatido: ahora });
+    if (nodos.delete(info.id)) avisar();
+    return { ok: false, estadoHttp: 409, error: motivo };
+  }
+  rechazados.delete(info.id);
+
+  const nodo = nodos.get(info.id);
+  if (!nodo) {
+    nodos.set(info.id, {
+      id: info.id, numero: numeroDe(info.id), info, primerLatido: ahora, ultimoLatido: ahora,
+      penalizadoHasta: 0, fallos: 0, ultimoError: null, atendidas: 0,
+    });
+    anotar('alta', info.id, `Nodo NUEVO: "${info.id}" | ${info.gpu || 'GPU desconocida'} | ${info.paralelo} slots | `
+      + `${info.tokensPorSegundo || '?'} t/s | ${info.urlInferencia} | estado ${info.estado}`);
+    avisar();
+    return { ok: true };
+  }
+  const antes = nodo.info;
+  nodo.info = info;
+  nodo.ultimoLatido = ahora;
+  if (antes.estado !== info.estado) anotar('estado', info.id, `Nodo "${info.id}": ${antes.estado} -> ${info.estado}`);
+  // El nodo aviso que estaba mal y ahora avisa que se recupero: la penalizacion ya no hace falta.
+  if (antes.estado !== 'listo' && info.estado === 'listo') nodo.penalizadoHasta = 0;
+  if (antes.estado !== info.estado || antes.paralelo !== info.paralelo || antes.urlInferencia !== info.urlInferencia) avisar();
+  return { ok: true };
+}
+
+// Saca de la lista a los nodos que dejaron de latir.
+function purgar() {
+  const limite = Date.now() - cfg.expiracionNodoMs;
+  let cambio = false;
+  for (const [id, nodo] of nodos) {
+    if (nodo.ultimoLatido <= limite) {
+      nodos.delete(id);
+      cambio = true;
+      anotar('baja', id, `Nodo "${id}" FUERA de la lista: sin latidos hace ${(cfg.expiracionNodoMs / 1000).toFixed(0)} s`);
+    }
+  }
+  for (const [id, r] of rechazados) if (r.ultimoLatido <= limite) rechazados.delete(id);
+  if (cambio) avisar();
+}
+
+// Nodos a los que se les puede enviar una consulta ahora.
+function disponibles() {
+  purgar();
+  const ahora = Date.now();
+  return [...nodos.values()].filter((n) => n.info.estado === 'listo' && n.penalizadoHasta <= ahora);
+}
+
+function anotarFallo(id, error) {
+  const nodo = nodos.get(id);
+  if (!nodo) return null;
+  nodo.fallos++;
+  nodo.ultimoError = error;
+  return nodo;
+}
+
+// Un nodo que fallo deja de recibir consultas un rato, porque su ultimo latido todavia
+// dice "listo". La penalizacion termina cuando el nodo avisa que se recupero (ver
+// recibirLatido) o cuando pasa el tiempo; si no volvio, para entonces dejo de latir
+// y salio de la lista.
+function penalizar(id, error) {
+  const nodo = anotarFallo(id, error);
+  if (!nodo) return;
+  nodo.penalizadoHasta = Date.now() + cfg.penalizacionMs;
+  anotar('fallo', id, `Nodo "${id}" penalizado ${(cfg.penalizacionMs / 1000).toFixed(0)} s: ${error}`);
+  // Cuando vence la penalizacion vuelve a poder atender: hay que revisar la cola.
+  setTimeout(avisar, cfg.penalizacionMs + 50).unref();
+  avisar();
+}
+
+function listar() {
+  purgar();
+  return [...nodos.values()];
+}
+
+function listarRechazados() {
+  purgar();
+  return [...rechazados.values()];
+}
+
+// Eventos posteriores al numero "desde" (0 = todos los que se conservan).
+function listarEventos(desde = 0) { return desde > 0 ? eventos.filter((e) => e.n > desde) : eventos; }
+
+// Revisa los vencimientos aunque nadie consulte, para que la baja quede en el log a tiempo.
+setInterval(purgar, 1000).unref();
+
+module.exports = { recibirLatido, disponibles, penalizar, anotarFallo, listar, listarRechazados, listarEventos, alCambiar };

@@ -2,6 +2,211 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 16/11/2026 - Pruebas pendientes: revision de la web y nodo 1 real con todo el sistema
+
+Se retomaron las pruebas que habian quedado cortadas el 15/11: la revision de la interfaz y las pruebas con el nodo 1 real corriendo el agente nuevo detras del balanceador completo. Los nodos 2 y 3 no se pudieron probar: `pc-ariel` y `desktop-3s27g94` estaban apagados.
+
+### Hecho
+
+- **Agente 1.1.1** (`nodo/agente.js`): llama-server arranca con cache unificada (`--kv-unified --kv-unified-per-slot 4096`). Corrige una caida de velocidad con 2 o 3 consultas a la vez (tabla de errores). El limite de 4096 tokens por consulta no cambia.
+- **Web**: arreglos de la revision de interfaz (tabla de errores).
+- `.ux-profile.md`: anotadas las excepciones a las tres duraciones de animacion (los estados que se repiten mientras se espera).
+
+### Probado con el nodo 1 real (RTX 5060 Ti, agente 1.1.1, balanceador completo)
+
+Con un balanceador de prueba y una carpeta de datos temporal: `balanceador/datos/` no se toco.
+
+| Prueba | Resultado |
+|---|---|
+| Una consulta | Primer token a los 0,4 s; 82,8 t/s. Alan responde como mayordomo ("señor Arturo") y mantiene el contexto en la segunda pregunta |
+| 3 usuarios a la vez | 74,5 / 74,0 / 75,4 t/s (antes del arreglo: 58 / 58 / 73) |
+| 6 consultas a la vez (4 slots y 2 en cola) | 5,0 s en total, 200,9 t/s en conjunto (antes: 7,2 s y 148 t/s) |
+| Matar llama-server en medio de una respuesta | El usuario recibe el error `cortada` en 0,1 s y la respuesta queda guardada como incompleta. Otra consulta en ese momento recibe 503 `sin_nodos`. El agente reinicia llama-server y el nodo vuelve a `listo` en unos 6 s. "Reintentar" y "generar de nuevo" funcionan |
+| Cortar de golpe el agente y llama-server | Los latidos llegaban cada 3 s. El nodo sale de la lista 7,4 s despues del corte, a los 10,0 s de su ultimo latido (RNF-02). La consulta siguiente recibe 503 en 4 ms. No queda ningun proceso y la memoria de video se libera |
+| Aislamiento con la cache unificada | 16 conversaciones (4 a la vez, 3 usuarios), cada una con una palabra clave propia: ninguna aparece en otra conversacion. Leer la conversacion de otro usuario da 404 |
+| Limite por consulta con la cache unificada | Una consulta de 4816 tokens se rechaza (HTTP 400 de llama-server); una de 3892 tokens mas 100 de respuesta funciona |
+| Metricas de hardware | Llegan con `nvidia-smi`. Los siete graficos de `/nodos.html` se llenan (150 puntos en 5 minutos), con temperatura y potencia |
+| Web en Edge sin ventana, contra el nodo real | Chat (respuesta con negritas y bloque de codigo), Nodos y Consumo, a 375 y 1280 px, claro y oscuro: sin errores de consola y sin desbordes |
+| Consumo | 97 consultas, 82 correctas. Las sumas por usuario y por nodo coinciden con el total |
+| Web con nodos simulados (375, 1280 y 1920 px) | Ningun control de menos de 44 px, ningun texto de menos de 12 px, solo tres pesos de letra, sin desbordes |
+| Pruebas automaticas del balanceador | 33 de 33 |
+
+Velocidad por consulta, directo en llama-server, segun cuantas corren a la vez:
+
+| Consultas a la vez | Cache separada (antes) | Cache unificada (agente 1.1.1) |
+|---|---|---|
+| 1 | 83,7 t/s | 84,3 t/s |
+| 2 | 35,1 t/s | 79,6 t/s |
+| 3 | 33,2 t/s | 75,4 t/s |
+| 4 | 68,8 t/s | 69,1 t/s |
+
+Contra de la cache unificada, medida con historiales largos (unos 3100 tokens): con una sola consulta larga tarda algo mas (4,2 s contra 3,6 s) y con los 4 slots llenos tambien (7,8 s contra 6,9 s); con 3 a la vez gana por mucho (6,0 s contra 8,7 s).
+
+### Errores encontrados y corregidos
+
+| Problema | Causa | Arreglo |
+|---|---|---|
+| Con 2 o 3 consultas a la vez en un nodo, cada una iba a la mitad de velocidad (35 t/s en vez de unos 80). Con 4 no pasaba | Al fijar `-np`, llama-server usa una cache separada por slot y solo procesa juntas las consultas de slots contiguos. Con slots salteados (1 y 3; 0, 1 y 3) las procesa en dos tandas. Se ve en `llama-server.log` | Agente 1.1.1: `--kv-unified --kv-unified-per-slot 4096` |
+| Un bloque de codigo con una linea larga, o un titulo largo, ensanchaba el chat; en el telefono el texto se salia de la pantalla (visto con una respuesta real del modelo) | La columna del hilo crecia con su contenido | La columna se fija al ancho disponible y el bloque de codigo se desplaza por dentro (`estilos.css`) |
+| La negrita de las respuestas usaba un cuarto peso de letra (700) | Valor por defecto del navegador | `strong` usa el peso fuerte (600) |
+| La fila de la conversacion no contaba el mensaje enviado hasta que terminaba la respuesta | La cuenta se actualizaba al final | Se actualiza al enviar, sin redibujar la lista (`chat.js`) |
+| El selector de periodo de Nodos media 38 px de alto | | El area que se puede tocar mide 44 px |
+| Separaciones de 2 px, fuera de la escala de espaciado, en la lista y en las tarjetas | | Usan la escala (4 px). Los 2 px quedan solo en las marcas de datos |
+| La etiqueta del boton de conversaciones podia quedar pegada despues de tocarlo en una pantalla tactil (visto en el codigo) | El estado de puntero encima sigue activo despues de un toque | Con puntero solo aparece donde hay puntero; con teclado sigue igual |
+
+### Hallazgo sin arreglar: Alan a veces pasa al chino (decision del grupo)
+
+El modelo (Qwen2.5-7B Q4) a veces cambia de idioma en medio de una respuesta y sigue en chino, casi siempre justo despues de un titulo en negrita ("1. **Aperitivo**:"). Es propio del modelo y no del sistema: pasa con la cache anterior y con la nueva.
+
+| Medicion (directo en llama-server, con el prompt de Alan) | Respuestas fuera del espanol |
+|---|---|
+| 10 preguntas variadas, temperatura 0,7, cache anterior | 5 de 400 (1,3 %) |
+| 10 preguntas variadas, temperatura 0,7, cache unificada | 9 de 400 (2,3 %) |
+| Solo "Recomiendeme un menu para una cena formal de seis personas" | 8 de 120 (6,7 %) |
+| La misma, con una frase mas en el prompt ("Respondes unicamente en espanol...") | 5 de 80 (6,3 %): no cambia |
+| La misma, con temperatura 0,3 | 14 de 80 (17,5 %): empeora |
+| La misma, con una gramatica que no deja generar caracteres chinos, japoneses ni coreanos | 0 de 120, a la misma velocidad (68,9 contra 69,6 t/s) |
+| 6 preguntas variadas con esa gramatica | 0 de 48 |
+
+La diferencia entre las dos caches entra en el azar: en la pregunta que mas falla dio 4 de 30 con las dos.
+
+**Remedio medido y no aplicado:** enviar el campo `grammar` en la consulta a llama-server (un cambio chico en `src/inferencia.js`). Contra: Alan deja de poder escribir esos caracteres aunque se los pidan; a "como se dice buenos dias en chino" responde solo con la pronunciacion, y a veces mal. Queda para que lo decida el grupo.
+
+### No probado
+
+- Nodos 2 y 3: estaban apagados. Sigue pendiente el instalador en esas PCs, las pruebas con 2 y 3 nodos reales y apagar uno en vivo.
+- Las metricas en una tarjeta AMD real.
+- La cache unificada en la RTX 3060 y con Vulkan (RX 9060 XT): se midio solo en la RTX 5060 Ti con CUDA.
+- La etiqueta del boton en una pantalla tactil real.
+
+### Para que se vea en la PC de Arturo
+
+- Web: recargar la pagina.
+- Agente 1.1.1: cerrar y volver a abrir `nodo\iniciar-nodo.bat`. En los otros nodos, actualizar el proyecto y abrir `iniciar-nodo.bat` (no hace falta reinstalar).
+- Para volver a la cache anterior: borrar las dos lineas `--kv-unified` de `argumentosLlama()` en `nodo/agente.js`.
+
+### Pendientes vigentes (reemplaza las listas de las entradas anteriores)
+
+1. Nodo de Ariel (`pc-ariel`) y nodo de Guillermo: `INSTALAR.bat`, `iniciar-nodo.bat`. Tienen que aparecer solos en `/nodos.html`, con sus graficos de hardware. En el de AMD, confirmar que el uso y la memoria de video coinciden con el Administrador de tareas.
+2. En cada nodo nuevo, medir 1, 2, 3 y 4 consultas a la vez: la velocidad por consulta no tiene que caerse con 2 y 3.
+3. Con 2 y 3 nodos reales: consultas simultaneas y apagar uno en vivo.
+4. Decidir si se aplica la gramatica contra el desvio al chino.
+5. Etapa 6: herramientas de carga y de comparacion con la nube (`evaluacion/`).
+6. Decisiones del grupo: modelo de la nube para la comparacion; si entra la parte multiagente.
+
+## 15/11/2026 (noche, segunda parte) - Metricas de hardware, icono y animaciones del chat
+
+Cierra la etapa 5 del orden de trabajo (faltaba RF-18) y dos pedidos de Arturo sobre el chat.
+
+### Hecho
+
+- **Metricas de hardware en el agente (RF-18)**, `nodo/agente.js` version 1.1.0. Cada 3 s lee uso de GPU, memoria de video, temperatura, potencia, procesador y memoria del equipo, y lo envia en el latido. Detalle en CLAUDE.md seccion 7.
+  - NVIDIA: `nvidia-smi`.
+  - AMD o Intel: `nodo/metricas-gpu.ps1` (contadores de Windows por WMI). Uso y memoria de video; temperatura y potencia van vacias y la web muestra "No disponible".
+  - Una lectura que falla no tumba el nodo.
+- **Boton de ocultar conversaciones**: ahora es un icono (panel lateral) en vez de un texto. Cuadrado de 44 px, con nombre para lectores de pantalla y una etiqueta que aparece con el puntero o con el foco del teclado y se cierra con Escape.
+- **Animaciones del chat**: el mensaje enviado y la respuesta aparecen subiendo; tres puntos mientras Alan prepara la respuesta y un cursor mientras escribe; el panel de conversaciones se desliza al ocultarse o mostrarse; el hilo aparece al cambiar de conversacion; la lista entra fila por fila la primera vez. En el telefono, la conversacion entra desde el costado. Todo dura 200 ms o menos y se apaga solo si el sistema pide menos movimiento.
+
+### Probado
+
+| Prueba | Resultado |
+|---|---|
+| Agente en una copia aparte, con `nvidia-smi` (RTX 5060 Ti real) | El balanceador de prueba recibio uso 26 %, 7.075 de 16.311 MB, 45 grados, 53 W, procesador 8 % |
+| El mismo agente forzado al lector de contadores de Windows | Uso 27 % y 7.074 MB: coincide con `nvidia-smi`. Temperatura y potencia vacias |
+| Cerrar el agente | No queda ningun PowerShell del lector corriendo |
+| Las muestras llegan a `/api/estado` | Si, con las dos fuentes |
+| Icono y animaciones en Edge sin ventana | Etiqueta visible con puntero y con Tab, Escape la cierra; con "menos movimiento" no corre ninguna animacion; sin errores de consola |
+| Pruebas automaticas del balanceador | 33 de 33 |
+
+**No probado:** el lector de contadores en una tarjeta AMD real (se probo en la PC de Arturo, que es NVIDIA). Hay que mirarlo cuando se instale el nodo de la RX 9060 XT.
+
+### Para que se vea en la PC de Arturo
+
+- Web: recargar la pagina.
+- Arreglos del balanceador de la entrada anterior: cerrar y volver a abrir `iniciar-balanceador.bat`.
+- Graficos de hardware: cerrar y volver a abrir `nodo\iniciar-nodo.bat` (el agente que esta corriendo es el 1.0.0).
+
+### Pendientes al cerrar esta entrada (la lista vigente esta en la entrada de arriba)
+
+1. Nodo de Ariel (`pc-ariel`) y nodo de Guillermo: `INSTALAR.bat`, `iniciar-nodo.bat`. Tienen que aparecer solos en `/nodos.html`, con sus graficos de hardware. En el de AMD, confirmar que el uso y la memoria de video coinciden con el Administrador de tareas.
+2. Con 2 y 3 nodos reales: consultas simultaneas y apagar uno en vivo.
+3. Etapa 6: herramientas de carga y de comparacion con la nube (`evaluacion/`).
+4. Decisiones del grupo: modelo de la nube para la comparacion; si entra la parte multiagente.
+
+## 15/11/2026 (noche) - Web completa: login, chat, nodos y consumo
+
+Etapas 4 y 5 del orden de trabajo, salvo las metricas de hardware del agente. Un corte de luz interrumpio la sesion mientras se hacian los estilos: el servidor quedo intacto y el frontend se rehizo. Detalle de archivos y rutas en `balanceador/LEEME.txt`.
+
+### Hecho
+
+- **Login y usuarios**: tres usuarios de prueba (`arturo`, `ariel`, `guillermo`; clave = usuario + `123`) con conversaciones de ejemplo, creados solos la primera vez. Contrasenas con scrypt, sesion en cookie firmada. Todo exige sesion salvo el latido y el login.
+- **Chat** (`/`): conversaciones por usuario guardadas en `datos/`, respuesta en streaming, detener, generar de nuevo, eliminar con confirmacion, borrador que sobrevive a recargar. Personalidad de Alan en `config/alan.json`.
+- **Nodos** (`/nodos.html`): tarjeta por nodo, siete graficos en el tiempo (5, 15 o 60 minutos), resumen del periodo en numeros y eventos. El color de cada nodo sigue a su numero.
+- **Consumo** (`/consumo.html`): tokens por usuario y por nodo, que nodos atendieron a cada usuario, ultimas 50 consultas. Sale de `datos/consultas.jsonl`, asi que no se pierde al reiniciar el balanceador.
+- Estetica en variables de `publico/estilos.css`, tema claro y oscuro segun el sistema. Perfil de diseno en `.ux-profile.md`.
+- 33 pruebas automaticas (`node balanceador/pruebas/probar-balanceador.js`).
+
+### Decisiones de Arturo sobre el chat
+
+- Ocupa todo el ancho de la ventana, con las conversaciones pegadas al costado izquierdo y un boton para ocultarlas o mostrarlas.
+- Las respuestas no dicen que nodo respondio ni a que velocidad: eso queda en Nodos y Consumo.
+- Sin texto de ayuda debajo del campo de mensaje.
+
+### Errores encontrados y corregidos
+
+| Problema | Causa | Arreglo |
+|---|---|---|
+| Al eliminar una conversacion mientras Alan respondia, el navegador quedaba esperando para siempre | El balanceador cancelaba la consulta pero no cerraba la respuesta HTTP | Se cierra (o se responde 409 si todavia no habia empezado) |
+| El nodo simulado generaba siempre 5 tokens | Faltaba una barra en la expresion regular (`d+` en vez de `\d+`) | Corregido; varias pruebas dependian de respuestas largas |
+| Despues de un corte de luz, la primera consulta nueva podia perderse del registro (visto al revisar el codigo, no llego a pasar) | Si la ultima linea de `consultas.jsonl` queda cortada, la siguiente se escribe pegada a ella | Al arrancar se ignoran las lineas danadas y se cierra la ultima. Hay una prueba que reinicia el balanceador con una linea cortada |
+| Dos consultas que terminaban casi a la vez podian quedar en `consultas.jsonl` en orden invertido | Cada escritura se lanzaba por separado y podia terminar antes la segunda | Las escrituras de un mismo archivo van en fila (`src/almacen.js`) |
+| En Consumo, un nodo aparecia sin el nombre de su GPU | Las consultas detenidas o cortadas no guardaban la GPU | Se guarda en todas |
+
+### Revisado en el navegador
+
+Las cuatro paginas en Edge sin ventana, en claro y oscuro, a 375, 1280 y 1920 px, con tres nodos simulados y trafico: sin errores de consola, sin desborde horizontal, todos los controles de 44 px o mas y ningun texto menor a 12 px. Falta mirarlas con los nodos reales.
+
+### Pendientes al cerrar esta entrada (la lista vigente esta en la entrada de arriba)
+
+1. **Metricas de hardware en `nodo/agente.js` (RF-18).** Hasta entonces los nodos reales muestran "todavia no informa metricas de hardware" y los graficos de GPU, memoria, temperatura y potencia quedan vacios.
+2. Nodo de Ariel (`pc-ariel`) y nodo de Guillermo: `INSTALAR.bat`, `iniciar-nodo.bat`. Tienen que aparecer solos en `/nodos.html`.
+3. Con 2 y 3 nodos reales: consultas simultaneas y apagar uno en vivo.
+4. Etapa 6: herramientas de carga y de comparacion con la nube (`evaluacion/`).
+5. Decisiones del grupo: modelo de la nube para la comparacion; si entra la parte multiagente.
+
+## 15/11/2026 (tarde) - Balanceador minimo funcionando
+
+Etapas 2 y 3 del orden de trabajo: latidos, lista de nodos, reparto por carga relativa, cola, reintento y streaming. Detalle de archivos en `balanceador/LEEME.txt`.
+
+### Hecho
+
+- `balanceador/` sin dependencias. Se inicia con `iniciar-balanceador.bat`; pagina de prueba en `http://localhost:3000` (o `http://100.67.163.5:3000` desde la red Tailscale).
+- Alta de nodos con el primer latido, baja a los 10 s de silencio, rechazo de nodos con otro modelo o version (aparecen como "rechazado" con el motivo).
+- Reparto por carga relativa contando la consulta nueva, respetando los slots de cada nodo. Cola de espera (20) y 503 "ocupado" con la cola llena.
+- Reintento en otro nodo si el elegido falla antes del primer token; aviso al usuario si falla a mitad.
+- `agente.js`: avisa al balanceador en el momento en que cambia el estado de llama-server, y muestra el motivo si el balanceador lo rechaza.
+- 18 pruebas automaticas con nodos simulados: `node balanceador/pruebas/probar-balanceador.js`.
+
+### Mediciones con el nodo 1 real (RTX 5060 Ti)
+
+| Prueba | Resultado |
+|---|---|
+| Primer token sin carga (RNF-05: < 3 s) | 0,2 a 0,3 s |
+| 1 consulta | ~82 tokens/s |
+| 4 consultas simultaneas (los 4 slots) | ~68 tokens/s cada una, ~270 en conjunto |
+| 6 consultas simultaneas | 4 entran, 2 esperan en cola y entran al liberarse un slot (primer token a los 3,3 s) |
+| Se mata llama-server a mitad de una respuesta | La respuesta en curso avisa del corte; la consulta siguiente recibe 503 al instante; el nodo vuelve a atender solo a los 5 s |
+| Se reinicia el balanceador | El nodo se registra de nuevo solo, en menos de 3 s |
+| Baja por silencio (nodo simulado) | 9,9 s (RNF-02: <= 10 s) |
+
+### Pendientes vigentes (reemplaza las listas de las entradas anteriores)
+
+1. Nodo de Ariel (`pc-ariel`): que clone el repo, `INSTALAR.bat`, `iniciar-nodo.bat`. Tiene que aparecer solo en la pagina de prueba. Si figura con fallos o "penalizado", su firewall no deja entrar al puerto 8080: probar con `bash nodo/probar-nodo.sh 100.91.253.100`.
+2. Con 2 nodos reales: repetir las consultas simultaneas y apagar uno en vivo.
+3. Etapa 4: login, 3 usuarios de prueba, conversaciones guardadas, personalidad de Alan (reemplaza `/api/chat` y la pagina de prueba).
+4. Etapa 5: `consultas.jsonl`, modulos de monitoreo y consumo, metricas de hardware en el agente (RF-18).
+5. Etapa 6: herramientas de carga y comparacion con la nube.
+
 ## 15/11/2026 (tarde) - Nodo 1 verificado despues de reiniciar
 
 - `llama.cpp/` reinstalado desde los zips. Benchmark: 85,6 t/s. `probar-nodo.sh`: NODO OK (83,2 t/s en consulta real).

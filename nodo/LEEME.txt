@@ -32,10 +32,22 @@ USAR EL NODO
   El nodo se anuncia solo al coordinador (direccion en cluster.json).
   No hay que avisarle ni tocar nada en el balanceador.
 
+METRICAS DE HARDWARE (se ven en la pagina Nodos del balanceador)
+  El agente las lee cada 3 s y las envia con el latido:
+  - GPU NVIDIA: con nvidia-smi. Uso, memoria de video, temperatura y potencia.
+  - GPU AMD o Intel: con metricas-gpu.ps1 (contadores de Windows). Uso y
+    memoria de video. Temperatura y potencia no se pueden leer de forma
+    estandar: la pagina muestra "No disponible".
+  - Procesador y memoria del equipo: en todos.
+  Si una lectura falla, ese dato va vacio y el nodo sigue funcionando; el
+  motivo queda en nodo\logs\agente.log ("Metricas de la GPU: ...").
+  Para verlas sin el balanceador:  http://localhost:8090/estado
+
 CARPETAS (todo dentro del proyecto, nada en el Escritorio ni en otro lado)
   cluster.json          COMPARTIDO: version de llama.cpp, modelo y su sha256,
                         contexto, puertos, coordinador.
-  nodo\*.js *.sh *.bat  COMPARTIDO: los scripts, se ejecutan desde aca.
+  nodo\*.js *.sh *.bat  COMPARTIDO: los scripts, se ejecutan desde aca
+       *.ps1            (metricas-gpu.ps1 lo inicia el agente, no se abre a mano).
   nodo\llama.cpp\       DE CADA EQUIPO (vacias en el repositorio, las llena
   nodo\modelos\         el instalador; git las ignora):
   nodo\descargas\         llama.cpp segun la GPU, el modelo, los zip
@@ -49,6 +61,9 @@ CARPETAS (todo dentro del proyecto, nada en el Escritorio ni en otro lado)
 ACTUALIZAR
   git pull  y volver a ejecutar INSTALAR.bat en cada equipo.
   Si se cambia algo de cluster.json, reinstalar TODOS los nodos.
+  Si solo cambio agente.js, alcanza con git pull y volver a abrir
+  iniciar-nodo.bat. La version 1.1.1 corrige la velocidad con 2 o 3
+  consultas a la vez: conviene que todos los nodos la tengan.
 
 IMPORTANTE
   - No editar los .sh con el Bloc de notas: si quedan con finales de linea

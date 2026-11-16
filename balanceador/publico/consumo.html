@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alan · Consumo</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+
+  <header class="barra">
+    <a class="marca" href="/"><img src="/favicon.svg" alt="" width="28" height="28">Alan</a>
+    <button type="button" class="boton boton-secundario barra-menu" id="boton-menu"
+            aria-expanded="false" aria-controls="navegacion">Abrir menú</button>
+    <div class="barra-plegable" id="navegacion">
+      <nav class="barra-nav" aria-label="Secciones">
+        <a href="/">Chat</a>
+        <a href="/nodos.html">Nodos</a>
+        <a href="/consumo.html" aria-current="page">Consumo</a>
+      </nav>
+      <div class="barra-sesion">
+        <span id="usuario-nombre"></span>
+        <button type="button" class="boton boton-secundario" id="cerrar-sesion">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="pagina" id="contenido" tabindex="-1">
+    <div class="pagina-cabecera">
+      <div>
+        <h1>Consumo</h1>
+        <p class="descripcion">Tokens procesados por usuario y por nodo, según el registro de consultas del balanceador.</p>
+      </div>
+      <p class="conexion" id="conexion" role="status"></p>
+    </div>
+
+    <div class="filtros" role="radiogroup" aria-labelledby="rotulo-periodo">
+      <span class="rotulo" id="rotulo-periodo">Período</span>
+      <div class="segmentos">
+        <label><input type="radio" name="periodo" value="hoy"><span>Hoy</span></label>
+        <label><input type="radio" name="periodo" value="7"><span>7 días</span></label>
+        <label><input type="radio" name="periodo" value="todo" checked><span>Todo el registro</span></label>
+      </div>
+    </div>
+
+    <section class="indicadores" aria-label="Resumen del consumo">
+      <div class="indicador">
+        <p class="indicador-rotulo">Consultas</p>
+        <p class="indicador-valor" id="i-consultas">–</p>
+        <p class="indicador-nota" id="i-consultas-nota">&nbsp;</p>
+      </div>
+      <div class="indicador">
+        <p class="indicador-rotulo">Tokens de entrada</p>
+        <p class="indicador-valor" id="i-entrada">–</p>
+        <p class="indicador-nota">historial enviado a los nodos</p>
+      </div>
+      <div class="indicador">
+        <p class="indicador-rotulo">Tokens de salida</p>
+        <p class="indicador-valor" id="i-salida">–</p>
+        <p class="indicador-nota">texto generado por Alan</p>
+      </div>
+      <div class="indicador">
+        <p class="indicador-rotulo">Tokens por segundo</p>
+        <p class="indicador-valor" id="i-velocidad">–</p>
+        <p class="indicador-nota">promedio por consulta</p>
+      </div>
+      <div class="indicador">
+        <p class="indicador-rotulo">Primer token</p>
+        <p class="indicador-valor" id="i-primer">–</p>
+        <p class="indicador-nota">espera promedio</p>
+      </div>
+    </section>
+
+    <section class="seccion" aria-labelledby="titulo-usuarios">
+      <div class="seccion-cabecera">
+        <h2 id="titulo-usuarios">Consumo por usuario</h2>
+        <p>La barra muestra qué nodos atendieron a cada usuario.</p>
+      </div>
+      <div class="tabla-marco" tabindex="0" role="region" aria-labelledby="titulo-usuarios">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th scope="col">Usuario</th>
+              <th scope="col" class="num">Consultas</th>
+              <th scope="col" class="num">Tokens de entrada</th>
+              <th scope="col" class="num">Tokens de salida</th>
+              <th scope="col">Reparto</th>
+              <th scope="col">Consultas por nodo</th>
+            </tr>
+          </thead>
+          <tbody id="filas-usuarios"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="seccion" aria-labelledby="titulo-nodos">
+      <h2 id="titulo-nodos">Consumo por nodo</h2>
+      <div class="tabla-marco" tabindex="0" role="region" aria-labelledby="titulo-nodos">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th scope="col">Nodo</th>
+              <th scope="col" class="num">Consultas</th>
+              <th scope="col" class="num">Tokens de entrada</th>
+              <th scope="col" class="num">Tokens de salida</th>
+              <th scope="col" class="num">Tokens/s promedio</th>
+              <th scope="col" class="num">Primer token promedio</th>
+            </tr>
+          </thead>
+          <tbody id="filas-nodos"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="seccion" aria-labelledby="titulo-ultimas">
+      <div class="seccion-cabecera">
+        <h2 id="titulo-ultimas">Últimas consultas</h2>
+        <p>Las 50 más recientes del período. No se guarda el texto de los mensajes.</p>
+      </div>
+      <div class="tabla-marco tabla-alta" tabindex="0" role="region" aria-labelledby="titulo-ultimas">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th scope="col">Fecha</th>
+              <th scope="col">Usuario</th>
+              <th scope="col">Nodo</th>
+              <th scope="col" class="num">Entrada</th>
+              <th scope="col" class="num">Salida</th>
+              <th scope="col" class="num">Tokens/s</th>
+              <th scope="col" class="num">Primer token</th>
+              <th scope="col" class="num">Total</th>
+              <th scope="col">Resultado</th>
+            </tr>
+          </thead>
+          <tbody id="filas-ultimas"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/comun.js" defer></script>
+  <script src="/js/consumo.js" defer></script>
+</body>
+</html>

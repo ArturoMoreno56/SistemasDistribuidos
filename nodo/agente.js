@@ -8,6 +8,8 @@
  *   3. Si hay un coordinador configurado, le envia un "latido" cada 3 segundos.
  *      El coordinador registra a cualquier nodo que late (asi se suma un nodo D sin tocar nada)
  *      y da de baja al que deja de latir (asi un nodo A caido no afecta a B y C).
+ *   4. Lee las metricas de hardware (GPU, memoria de video, temperatura, potencia, procesador
+ *      y memoria) y las envia en el latido. Lo que no se puede leer va como null.
  *
  * Sin dependencias: solo Node.js 18 o superior.
  * Uso:  node agente.js
@@ -18,9 +20,9 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const os = require('os');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 
-const VERSION_AGENTE = '1.0.0';
+const VERSION_AGENTE = '1.1.1';
 const DIR = __dirname;
 const RUTA_CONFIG = path.join(DIR, 'config.json');
 const DIR_LOGS = path.join(DIR, 'logs');
@@ -43,6 +45,7 @@ const PUERTO_LLAMA = cfg.puertoLlama || 8080;
 const PUERTO_AGENTE = cfg.puertoAgente || 8090;
 const INTERVALO_SALUD_MS = 2000;
 const INTERVALO_LATIDO_MS = 3000;
+const INTERVALO_METRICAS_MS = 3000;
 const MAX_SIN_RESPUESTA_MS = 60000; // si estaba listo y deja de responder 60 s, se reinicia
 
 // ---------- Log ----------
@@ -86,6 +89,14 @@ const estado = {
   coordinadorConectado: null,
 };
 
+// Cambia el estado de llama-server y avisa al coordinador en el momento, sin esperar al
+// proximo latido: asi deja de mandar consultas a un nodo caido (o vuelve a mandarle) enseguida.
+function ponerEstado(nuevo) {
+  if (nuevo === estado.llama) return;
+  estado.llama = nuevo;
+  enviarLatido();
+}
+
 function infoNodo() {
   return {
     id: cfg.id,
@@ -103,7 +114,150 @@ function infoNodo() {
     estado: estado.llama,
     reinicios: estado.reinicios,
     segundosActivo: Math.round((Date.now() - estado.inicioAgente) / 1000),
+    metricas: metricasActuales(),
   };
+}
+
+// ---------- Metricas de hardware (RF-18) ----------
+// GPU NVIDIA: nvidia-smi, que da uso, memoria, temperatura y potencia.
+// Otras GPU en Windows (AMD, Intel): contadores de rendimiento, con metricas-gpu.ps1, que dan
+// uso y memoria; temperatura y potencia no se pueden leer de forma estandar y van como null.
+// Procesador y memoria del equipo: modulo "os" de Node.
+// Nada de esto puede tumbar al agente: si una lectura falla, ese dato va como null.
+const SIN_GPU = { gpuPorcentaje: null, vramUsadaMB: null, vramTotalMB: null, temperaturaC: null, potenciaW: null };
+const medido = {
+  fuente: null,        // 'nvidia-smi' | 'contadores-windows' | null (sin lectura de GPU)
+  gpu: SIN_GPU,
+  fechaGpu: 0,         // cuando llego la ultima lectura de la GPU
+  cpuPorcentaje: null,
+};
+let avisoMetricas = ''; // ultimo problema informado en el log, para no repetirlo en cada lectura
+
+function avisarMetricas(texto) {
+  if (texto === avisoMetricas) return;
+  avisoMetricas = texto;
+  if (texto) log(`Metricas de la GPU: ${texto}`);
+}
+
+const numeroO = (texto) => { const n = Number.parseFloat(texto); return Number.isFinite(n) ? n : null; }; // "[N/A]" -> null
+
+function metricasActuales() {
+  // Una lectura vieja (el lector se colgo o murio) no se sigue mostrando como actual.
+  const gpu = Date.now() - medido.fechaGpu < INTERVALO_METRICAS_MS * 4 ? medido.gpu : SIN_GPU;
+  return {
+    fuente: medido.fuente,
+    ...gpu,
+    vramTotalMB: gpu.vramTotalMB || cfg.vramMB || null,
+    cpuPorcentaje: medido.cpuPorcentaje,
+    ramUsadaMB: Math.round((os.totalmem() - os.freemem()) / 1048576),
+    ramTotalMB: Math.round(os.totalmem() / 1048576),
+  };
+}
+
+// Uso del procesador entre una lectura y la siguiente.
+function tiemposCpu() {
+  let inactivo = 0;
+  let total = 0;
+  for (const nucleo of os.cpus()) {
+    for (const t of Object.values(nucleo.times)) total += t;
+    inactivo += nucleo.times.idle;
+  }
+  return { inactivo, total };
+}
+let cpuAnterior = tiemposCpu();
+function leerCpu() {
+  const ahora = tiemposCpu();
+  const total = ahora.total - cpuAnterior.total;
+  const inactivo = ahora.inactivo - cpuAnterior.inactivo;
+  cpuAnterior = ahora;
+  if (total > 0) medido.cpuPorcentaje = Math.max(0, Math.min(100, Math.round((1 - inactivo / total) * 100)));
+}
+
+// Una linea por GPU: "indice, nombre, uso %, memoria usada MiB, memoria total MiB, temperatura C, potencia W"
+const CONSULTA_NVIDIA = ['--query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw', '--format=csv,noheader,nounits'];
+let leyendoNvidia = false;
+function leerNvidia() {
+  if (leyendoNvidia) return;
+  leyendoNvidia = true;
+  execFile('nvidia-smi', CONSULTA_NVIDIA, { timeout: 2500, windowsHide: true }, (error, salida) => {
+    leyendoNvidia = false;
+    if (error) { avisarMetricas(`nvidia-smi no respondio (${error.code || error.message}). Se sigue intentando.`); return; }
+    const tarjetas = String(salida).trim().split(/\r?\n/).map((linea) => linea.split(',').map((x) => x.trim())).filter((t) => t.length >= 7);
+    if (tarjetas.length === 0) { avisarMetricas('nvidia-smi no informo ninguna tarjeta.'); return; }
+    // Con varias tarjetas: la del indice de "dispositivo" (CUDA0 -> 0) si coincide el nombre; si no, la de mas memoria.
+    const indice = /(\d+)$/.exec(cfg.dispositivo || '');
+    const t = tarjetas.find((x) => indice && x[0] === indice[1] && x[1] === cfg.gpu)
+      || tarjetas.filter((x) => x[1] === cfg.gpu).sort((a, b) => numeroO(b[4]) - numeroO(a[4]))[0]
+      || tarjetas.sort((a, b) => numeroO(b[4]) - numeroO(a[4]))[0];
+    medido.gpu = {
+      gpuPorcentaje: numeroO(t[2]),
+      vramUsadaMB: numeroO(t[3]),
+      vramTotalMB: numeroO(t[4]),
+      temperaturaC: numeroO(t[5]),
+      potenciaW: numeroO(t[6]),
+    };
+    medido.fechaGpu = Date.now();
+    avisarMetricas('');
+  });
+}
+
+// Lector de contadores de Windows: un solo PowerShell que queda corriendo y escribe una linea
+// JSON por lectura (abrir PowerShell en cada lectura costaria mas que la lectura misma).
+let lector = null;
+let reiniciosLector = 0;
+function iniciarLectorContadores() {
+  if (apagando || lector) return;
+  const proceso = spawn('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-File', path.join(DIR, 'metricas-gpu.ps1'),
+    '-IntervaloSegundos', String(Math.round(INTERVALO_METRICAS_MS / 1000)),
+    '-PidAgente', String(process.pid),
+  ], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  lector = proceso;
+  let pendiente = '';
+  proceso.stdout.on('data', (trozo) => {
+    pendiente += trozo;
+    let fin;
+    while ((fin = pendiente.indexOf('\n')) >= 0) {
+      const linea = pendiente.slice(0, fin).trim();
+      pendiente = pendiente.slice(fin + 1);
+      if (!linea) continue;
+      try {
+        const m = JSON.parse(linea);
+        medido.gpu = { ...SIN_GPU, gpuPorcentaje: numeroO(m.gpuPorcentaje), vramUsadaMB: numeroO(m.vramUsadaMB) };
+        medido.fechaGpu = Date.now();
+        reiniciosLector = 0;
+        avisarMetricas(medido.gpu.vramUsadaMB === null ? 'Windows no informo los contadores de la GPU. Se sigue intentando.' : '');
+      } catch { /* linea que no es JSON: se ignora */ }
+    }
+  });
+  let terminado = false;
+  const alTerminar = (motivo) => {
+    if (terminado) return;
+    terminado = true;
+    if (lector === proceso) lector = null;
+    if (apagando) return;
+    reiniciosLector++;
+    const espera = Math.min(60000, 5000 * reiniciosLector);
+    avisarMetricas(`el lector de contadores ${motivo}. Se reintenta en ${espera / 1000} s.`);
+    setTimeout(iniciarLectorContadores, espera).unref();
+  };
+  proceso.on('error', (e) => alTerminar(`no pudo iniciar (${e.message})`));
+  proceso.on('exit', (codigo) => alTerminar(`termino (codigo ${codigo})`));
+}
+
+function iniciarMetricas() {
+  setInterval(leerCpu, INTERVALO_METRICAS_MS).unref();
+  if (/nvidia/i.test(cfg.gpu || '') || cfg.backend === 'cuda') {
+    medido.fuente = 'nvidia-smi';
+    leerNvidia();
+    setInterval(leerNvidia, INTERVALO_METRICAS_MS).unref();
+  } else if (process.platform === 'win32') {
+    medido.fuente = 'contadores-windows';
+    iniciarLectorContadores();
+  } else {
+    log('Metricas de la GPU: no hay lector para esta tarjeta en este sistema. Se envian solo procesador y memoria.');
+  }
 }
 
 // ---------- Manejo de llama-server ----------
@@ -119,6 +273,12 @@ function argumentosLlama() {
     '-ngl', '99',
     '-c', String(cfg.contextoPorConsulta * cfg.paralelo),
     '-np', String(cfg.paralelo),
+    // Cache unica para todos los slots, con el mismo limite por consulta. Con la cache
+    // separada (lo que hace llama-server por defecto al fijar -np), solo se procesan juntas
+    // las consultas que caen en slots contiguos: con 2 o 3 a la vez en slots salteados cada
+    // una iba a la mitad de velocidad (medido en la RTX 5060 Ti: 35 tokens/s en vez de 79).
+    '--kv-unified',
+    '--kv-unified-per-slot', String(cfg.contextoPorConsulta),
     '--metrics',
   ];
   if (cfg.dispositivo) a.push('--device', cfg.dispositivo);
@@ -156,7 +316,7 @@ function iniciarLlama() {
   }
   const salida = fs.openSync(path.join(DIR_LOGS, 'llama-server.log'), 'a');
   log(`Iniciando llama-server en el puerto ${PUERTO_LLAMA} (${cfg.gpu}, ${cfg.backend})...`);
-  estado.llama = 'cargando';
+  ponerEstado('cargando');
   estado.listoDesde = null;
   estado.ultimaRespuestaOk = Date.now();
 
@@ -173,7 +333,7 @@ function iniciarLlama() {
     terminado = true;
     try { fs.closeSync(salida); } catch { /* ya cerrado */ }
     if (hijo === proceso) hijo = null;
-    estado.llama = 'caido';
+    ponerEstado('caido');
     estado.listoDesde = null;
     programarReinicio(motivo);
   };
@@ -205,7 +365,7 @@ async function chequearSaludUnaVez() {
 
   if (nuevo !== estado.llama) {
     log(`Estado de llama-server: ${estado.llama} -> ${nuevo}`);
-    estado.llama = nuevo;
+    ponerEstado(nuevo);
   }
   if (nuevo === 'listo' && !estado.listoDesde) estado.listoDesde = Date.now();
   // Estable un minuto: se resetea el contador de espera de reinicios.
@@ -221,7 +381,8 @@ async function chequearSaludUnaVez() {
 // ---------- Latido al coordinador ----------
 async function enviarLatido() {
   if (!COORDINADOR) return;
-  let ok = false;
+  // Resultado: 'conectado', 'sin_conexion' o el motivo por el que el coordinador rechaza al nodo.
+  let resultado = 'sin_conexion';
   try {
     const r = await fetch(`${COORDINADOR}/api/nodos/latido`, {
       method: 'POST',
@@ -229,12 +390,20 @@ async function enviarLatido() {
       body: JSON.stringify(infoNodo()),
       signal: AbortSignal.timeout(2500),
     });
-    ok = r.ok;
-  } catch { ok = false; }
+    if (r.ok) {
+      resultado = 'conectado';
+    } else {
+      let motivo = `HTTP ${r.status}`;
+      try { motivo = (await r.json()).error || motivo; } catch { /* la respuesta no era JSON */ }
+      resultado = `rechazado: ${motivo}`;
+    }
+  } catch { /* sin conexion */ }
   // Solo se registra en el log cuando cambia, para no llenar la consola.
-  if (ok !== estado.coordinadorConectado) {
-    log(ok ? `Conectado al coordinador ${COORDINADOR}` : `Sin conexion con el coordinador ${COORDINADOR} (se sigue intentando)`);
-    estado.coordinadorConectado = ok;
+  if (resultado !== estado.coordinadorConectado) {
+    if (resultado === 'conectado') log(`Conectado al coordinador ${COORDINADOR}`);
+    else if (resultado === 'sin_conexion') log(`Sin conexion con el coordinador ${COORDINADOR} (se sigue intentando)`);
+    else log(`El coordinador NO acepta este nodo (${resultado}). Hacer "git pull" y volver a ejecutar INSTALAR.bat.`);
+    estado.coordinadorConectado = resultado;
   }
 }
 
@@ -263,6 +432,7 @@ function apagar(codigo = 0) {
   apagando = true;
   log('Apagando nodo...');
   if (hijo) hijo.kill();
+  if (lector) lector.kill();
   servidor.close();
   setTimeout(() => process.exit(codigo), 1500);
 }
@@ -277,6 +447,7 @@ log(COORDINADOR ? `Coordinador: ${COORDINADOR}` : 'Sin coordinador configurado: 
 servidor.listen(PUERTO_AGENTE, '0.0.0.0', () => {
   log(`Estado del nodo en http://${IP || 'localhost'}:${PUERTO_AGENTE}/estado`);
   if (cfg.cerrarLlamaPrevios !== false) cerrarLlamaPrevios();
+  iniciarMetricas();
   iniciarLlama();
   setInterval(chequearSalud, INTERVALO_SALUD_MS);
   setInterval(enviarLatido, INTERVALO_LATIDO_MS);

@@ -1,0 +1,14 @@
+{
+  "expiracionNodoMs": 10000,
+  "penalizacionMs": 10000,
+  "maxCola": 20,
+  "esperaMaxColaMs": 60000,
+  "timeoutConexionMs": 3000,
+  "timeoutPrimerTokenMs": 30000,
+  "timeoutInactividadMs": 30000,
+  "capacidadPorDefecto": 20,
+  "sesionHoras": 12,
+  "maxCaracteresMensaje": 8000,
+  "muestreoMs": 2000,
+  "historialMinutos": 60
+}

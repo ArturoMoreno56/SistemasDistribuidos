@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alan · Chat</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body class="pagina-chat" data-vista="lista">
+  <a class="saltar" href="#mensaje">Saltar al mensaje</a>
+
+  <header class="barra">
+    <a class="marca" href="/"><img src="/favicon.svg" alt="" width="28" height="28">Alan</a>
+    <button type="button" class="boton boton-secundario barra-menu" id="boton-menu"
+            aria-expanded="false" aria-controls="navegacion">Abrir menú</button>
+    <div class="barra-plegable" id="navegacion">
+      <nav class="barra-nav" aria-label="Secciones">
+        <a href="/" aria-current="page">Chat</a>
+        <a href="/nodos.html">Nodos</a>
+        <a href="/consumo.html">Consumo</a>
+      </nav>
+      <div class="barra-sesion">
+        <span id="usuario-nombre"></span>
+        <button type="button" class="boton boton-secundario" id="cerrar-sesion">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="division">
+    <section class="lista-panel" id="panel-lista" aria-labelledby="titulo-lista">
+      <div class="lista-cabecera">
+        <h1 id="titulo-lista">Conversaciones</h1>
+        <button type="button" class="boton boton-primario" id="crear">Crear conversación</button>
+      </div>
+      <ul class="lista" id="lista" aria-labelledby="titulo-lista" aria-busy="true"></ul>
+    </section>
+
+    <section class="detalle" aria-labelledby="titulo-conversacion">
+      <div class="detalle-cabecera">
+        <button type="button" class="boton boton-secundario solo-angosto" id="volver">Volver a la lista</button>
+        <span class="con-pista solo-ancho">
+          <button type="button" class="boton boton-secundario boton-icono" id="alternar-lista"
+                  aria-label="Ocultar conversaciones" aria-expanded="true" aria-controls="panel-lista">
+            <svg class="icono" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                 stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.5"/>
+              <path d="M7.75 3.75v12.5"/>
+            </svg>
+          </button>
+          <span class="pista" id="pista-lista" aria-hidden="true">Ocultar conversaciones</span>
+        </span>
+        <h2 id="titulo-conversacion" tabindex="-1">Conversación nueva</h2>
+        <button type="button" class="boton boton-discreto" id="eliminar" hidden>Eliminar conversación</button>
+      </div>
+
+      <div class="hilo" id="hilo" tabindex="0" role="region" aria-label="Mensajes de la conversación">
+        <div class="hilo-columna" id="mensajes"></div>
+      </div>
+
+      <form class="redactor" id="formulario" novalidate>
+        <div class="redactor-columna">
+          <label for="mensaje" id="rotulo-mensaje">Mensaje para Alan</label>
+          <textarea id="mensaje" name="mensaje" rows="2" aria-describedby="mensaje-error"></textarea>
+          <div class="redactor-pie">
+            <p class="campo-error" id="mensaje-error" role="alert" hidden></p>
+            <button type="submit" class="boton boton-primario" id="enviar">Enviar mensaje</button>
+            <button type="button" class="boton boton-secundario" id="detener" hidden>Detener respuesta</button>
+          </div>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <p class="solo-lectores" id="anuncio" role="status"></p>
+
+  <dialog class="dialogo" id="dialogo-eliminar" aria-labelledby="dialogo-titulo" aria-describedby="dialogo-texto">
+    <h2 id="dialogo-titulo"></h2>
+    <p id="dialogo-texto"></p>
+    <p class="campo-error" id="dialogo-error" role="alert" hidden></p>
+    <div class="dialogo-acciones">
+      <button type="button" class="boton boton-secundario" id="dialogo-cancelar">Cancelar</button>
+      <button type="button" class="boton boton-peligro" id="dialogo-confirmar">Eliminar conversación</button>
+    </div>
+  </dialog>
+
+  <script src="/js/comun.js" defer></script>
+  <script src="/js/chat.js" defer></script>
+</body>
+</html>

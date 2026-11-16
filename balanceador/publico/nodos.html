@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alan · Nodos</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+
+  <header class="barra">
+    <a class="marca" href="/"><img src="/favicon.svg" alt="" width="28" height="28">Alan</a>
+    <button type="button" class="boton boton-secundario barra-menu" id="boton-menu"
+            aria-expanded="false" aria-controls="navegacion">Abrir menú</button>
+    <div class="barra-plegable" id="navegacion">
+      <nav class="barra-nav" aria-label="Secciones">
+        <a href="/">Chat</a>
+        <a href="/nodos.html" aria-current="page">Nodos</a>
+        <a href="/consumo.html">Consumo</a>
+      </nav>
+      <div class="barra-sesion">
+        <span id="usuario-nombre"></span>
+        <button type="button" class="boton boton-secundario" id="cerrar-sesion">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="pagina" id="contenido" tabindex="-1">
+    <div class="pagina-cabecera">
+      <div>
+        <h1>Nodos del clúster</h1>
+        <p class="descripcion">Estado en vivo de cada nodo: carga, velocidad y métricas de hardware.</p>
+      </div>
+      <p class="conexion" id="conexion" role="status"></p>
+    </div>
+
+    <div class="filtros" role="radiogroup" aria-labelledby="rotulo-periodo">
+      <span class="rotulo" id="rotulo-periodo">Período</span>
+      <div class="segmentos">
+        <label><input type="radio" name="periodo" value="5" checked><span>5 minutos</span></label>
+        <label><input type="radio" name="periodo" value="15"><span>15 minutos</span></label>
+        <label><input type="radio" name="periodo" value="60"><span>60 minutos</span></label>
+      </div>
+    </div>
+
+    <section class="indicadores" aria-label="Resumen del clúster">
+      <div class="indicador">
+        <p class="indicador-rotulo">Nodos listos</p>
+        <p class="indicador-valor" id="i-listos">–</p>
+        <p class="indicador-nota" id="i-listos-nota">&nbsp;</p>
+      </div>
+      <div class="indicador">
+        <p class="indicador-rotulo">Consultas en curso</p>
+        <p class="indicador-valor" id="i-activas">–</p>
+        <p class="indicador-nota" id="i-activas-nota">&nbsp;</p>
+      </div>
+      <div class="indicador">
+        <p class="indicador-rotulo">Consultas en cola</p>
+        <p class="indicador-valor" id="i-cola">–</p>
+        <p class="indicador-nota" id="i-cola-nota">&nbsp;</p>
+      </div>
+      <div class="indicador">
+        <p class="indicador-rotulo">Tokens por segundo</p>
+        <p class="indicador-valor" id="i-velocidad">–</p>
+        <p class="indicador-nota" id="i-velocidad-nota">&nbsp;</p>
+      </div>
+      <div class="indicador">
+        <p class="indicador-rotulo">Consultas atendidas</p>
+        <p class="indicador-valor" id="i-atendidas">–</p>
+        <p class="indicador-nota" id="i-atendidas-nota">&nbsp;</p>
+      </div>
+    </section>
+
+    <section class="seccion" aria-labelledby="titulo-nodos">
+      <h2 id="titulo-nodos">Nodos</h2>
+      <div class="tarjetas" id="tarjetas" aria-busy="true"></div>
+      <div id="rechazados" hidden>
+        <div class="tabla-marco" tabindex="0" role="region" aria-labelledby="titulo-rechazados">
+          <table class="tabla">
+            <caption class="solo-lectores" id="titulo-rechazados">Nodos rechazados por tener otra versión</caption>
+            <thead><tr><th scope="col">Nodo rechazado</th><th scope="col">GPU</th><th scope="col">Motivo</th></tr></thead>
+            <tbody id="filas-rechazados"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="seccion" aria-labelledby="titulo-graficos">
+      <div class="seccion-cabecera">
+        <h2 id="titulo-graficos">Métricas en el tiempo</h2>
+        <ul class="leyenda" id="leyenda" aria-label="Nodos de los gráficos"></ul>
+      </div>
+      <div class="graficos" id="graficos">
+        <figure class="grafico grafico-principal">
+          <figcaption><span>Tokens por segundo</span><span class="grafico-nota" id="g-tokens-nota"></span></figcaption>
+          <div class="grafico-lienzo"><canvas id="g-tokens" role="img"></canvas><p class="grafico-vacio" id="g-tokens-vacio" hidden></p></div>
+        </figure>
+        <figure class="grafico">
+          <figcaption><span>Consultas en curso</span><span class="grafico-nota" id="g-activas-nota"></span></figcaption>
+          <div class="grafico-lienzo"><canvas id="g-activas" role="img"></canvas><p class="grafico-vacio" id="g-activas-vacio" hidden></p></div>
+        </figure>
+        <figure class="grafico">
+          <figcaption><span>Carga relativa</span><span class="grafico-nota" id="g-carga-nota"></span></figcaption>
+          <div class="grafico-lienzo"><canvas id="g-carga" role="img"></canvas><p class="grafico-vacio" id="g-carga-vacio" hidden></p></div>
+        </figure>
+        <figure class="grafico">
+          <figcaption><span>Uso de la GPU (%)</span><span class="grafico-nota" id="g-gpu-nota"></span></figcaption>
+          <div class="grafico-lienzo"><canvas id="g-gpu" role="img"></canvas><p class="grafico-vacio" id="g-gpu-vacio" hidden></p></div>
+        </figure>
+        <figure class="grafico">
+          <figcaption><span>Memoria de video usada (GB)</span><span class="grafico-nota" id="g-vram-nota"></span></figcaption>
+          <div class="grafico-lienzo"><canvas id="g-vram" role="img"></canvas><p class="grafico-vacio" id="g-vram-vacio" hidden></p></div>
+        </figure>
+        <figure class="grafico">
+          <figcaption><span>Temperatura de la GPU (°C)</span><span class="grafico-nota" id="g-temperatura-nota"></span></figcaption>
+          <div class="grafico-lienzo"><canvas id="g-temperatura" role="img"></canvas><p class="grafico-vacio" id="g-temperatura-vacio" hidden></p></div>
+        </figure>
+        <figure class="grafico">
+          <figcaption><span>Potencia de la GPU (W)</span><span class="grafico-nota" id="g-potencia-nota"></span></figcaption>
+          <div class="grafico-lienzo"><canvas id="g-potencia" role="img"></canvas><p class="grafico-vacio" id="g-potencia-vacio" hidden></p></div>
+        </figure>
+      </div>
+    </section>
+
+    <section class="seccion" aria-labelledby="titulo-resumen">
+      <div class="seccion-cabecera">
+        <h2 id="titulo-resumen">Resumen del período</h2>
+        <p>Los mismos datos de los gráficos, en números.</p>
+      </div>
+      <div class="tabla-marco" tabindex="0" role="region" aria-labelledby="titulo-resumen">
+        <table class="tabla tabla-ajustada">
+          <thead>
+            <tr>
+              <th scope="col">Nodo</th>
+              <th scope="col" class="num">Tokens/s promedio</th>
+              <th scope="col" class="num">Tokens/s máximo</th>
+              <th scope="col" class="num">Consultas a la vez, máximo</th>
+              <th scope="col" class="num">Carga relativa máxima</th>
+              <th scope="col" class="num">GPU promedio</th>
+              <th scope="col" class="num">Memoria de video máxima</th>
+              <th scope="col" class="num">Temperatura máxima</th>
+              <th scope="col" class="num">Potencia promedio</th>
+            </tr>
+          </thead>
+          <tbody id="filas-resumen"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="seccion" aria-labelledby="titulo-eventos">
+      <div class="seccion-cabecera">
+        <h2 id="titulo-eventos">Eventos</h2>
+        <p>Altas, bajas, cambios de estado y fallos de los nodos, del más reciente al más antiguo.</p>
+      </div>
+      <div class="tabla-marco tabla-alta" tabindex="0" role="region" aria-labelledby="titulo-eventos">
+        <table class="tabla">
+          <thead><tr><th scope="col">Hora</th><th scope="col">Evento</th><th scope="col">Nodo</th><th scope="col">Detalle</th></tr></thead>
+          <tbody id="filas-eventos"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
+          integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC"
+          crossorigin="anonymous" defer></script>
+  <script src="/js/comun.js" defer></script>
+  <script src="/js/nodos.js" defer></script>
+</body>
+</html>

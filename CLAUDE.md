@@ -46,27 +46,50 @@ Principios que NO se negocian:
   - AMD: build Vulkan (`bin-win-vulkan-x64.zip`).
   - Plan B universal: Vulkan.
 - Modelo: `bartowski/Qwen2.5-7B-Instruct-GGUF`, archivo `Qwen2.5-7B-Instruct-Q4_K_M.gguf` (~4,7 GB). **Mismo archivo en todos los nodos**, verificado por sha256.
-- Contexto **por consulta = 4096 tokens en todos los nodos** (igual en todos, para que cualquier conversacion funcione en cualquier nodo). Lo que varia es `paralelo` (`-np`): 4 si VRAM >= 11 GB, si no 2. `-c` = 4096 x paralelo.
+- Contexto **por consulta = 4096 tokens en todos los nodos** (igual en todos, para que cualquier conversacion funcione en cualquier nodo). Lo que varia es `paralelo` (`-np`): 4 si VRAM >= 11 GB, si no 2. `-c` = 4096 x paralelo. Desde el agente 1.1.1 esa memoria es una sola cache compartida entre los slots (`--kv-unified`), con el mismo limite de 4096 por consulta (`--kv-unified-per-slot`).
 - Puertos: llama-server **8080**, agente del nodo **8090**, balanceador **3000**.
 
 ## 4. Estado actual
 
 ### Hecho: kit del nodo (`nodo/`)
 
-- `../cluster.json` (raiz del repo): **unica fuente de las versiones fijas** (llamaTag, modelo, sha256, contexto, puertos) y de la direccion del coordinador. Lo leen el instalador y (pendiente) el balanceador para validar `modelo`/`llamaTag`. Lo propio de cada equipo queda dentro de `nodo/` en carpetas vacias en el repo e ignoradas por git: `llama.cpp/`, `modelos/`, `descargas/`, `logs/` y `config.json` (rutas relativas a `nodo/`). Nada se instala fuera del proyecto.
+- `../cluster.json` (raiz del repo): **unica fuente de las versiones fijas** (llamaTag, modelo, sha256, contexto, puertos) y de la direccion del coordinador. Lo leen el instalador y el balanceador (que valida `modelo`, `llamaTag` y contexto de cada nodo). Lo propio de cada equipo queda dentro de `nodo/` en carpetas vacias en el repo e ignoradas por git: `llama.cpp/`, `modelos/`, `descargas/`, `logs/` y `config.json` (rutas relativas a `nodo/`). Nada se instala fuera del proyecto.
 - `INSTALAR.bat` + `instalar.ps1`: punto de entrada para cualquier PC nueva. Instala con winget lo que falte (Git, Node LTS, Tailscale), conecta Tailscale, revisa el driver y ejecuta `instalar-nodo.sh` con Git Bash.
 - `.gitattributes` fuerza LF en `.sh` y CRLF en `.bat`/`.ps1`.
 - `instalar-nodo.sh`: lee `cluster.json`, usa como `id` el nombre del equipo en Tailscale (unico en la tailnet), falla si el coordinador no esta en la misma tailnet, abre el puerto 3000 solo en el equipo coordinador, revisa el equipo (Windows/Git Bash, Node, Tailscale, GPU), descarga la version fija de llama.cpp segun la GPU (elige CUDA o Vulkan, y la version de CUDA para RTX 50), descarga y verifica el modelo, elige la GPU con mas VRAM, mide tokens/s con `llama-bench`, genera `config.json` y abre el firewall. Avisa si hay un antivirus de terceros y falla si el proyecto esta en OneDrive. Idempotente.
-- `agente.js` (se ejecuta en `nodo/` con `iniciar-nodo.bat`, versionado): arranca llama-server, lo reinicia si se cae o se cuelga (espera creciente), expone `GET /estado` en 8090 y envia latidos al balanceador cada 3 s si `config.json` tiene `"coordinador"`.
+- `agente.js` (se ejecuta en `nodo/` con `iniciar-nodo.bat`, versionado): arranca llama-server, lo reinicia si se cae o se cuelga (espera creciente), expone `GET /estado` en 8090 y envia latidos al balanceador cada 3 s si `config.json` tiene `"coordinador"`. Cuando cambia el estado de llama-server envia un latido en el momento, sin esperar. Si ya hay un agente abierto (puerto 8090 ocupado) se cierra sin tocar nada. Desde la version 1.1.0 el latido lleva `metricas` de hardware (RF-18, seccion 7). Desde la 1.1.1 arranca llama-server con `--kv-unified --kv-unified-per-slot <contexto>`: con la cache separada por slot (lo que hace llama-server al fijar `-np`) solo se procesan juntas las consultas de slots contiguos, y con 2 o 3 a la vez cada una iba a la mitad de velocidad (medido en la 5060 Ti: 35 t/s en vez de unos 80). **No quitarlo sin volver a medir.**
+- `metricas-gpu.ps1`: lector de uso y memoria de la GPU para tarjetas sin `nvidia-smi` (AMD, Intel). Lo inicia el agente y termina solo cuando el agente se cierra.
 - `probar-nodo.sh`: prueba agente, `/health` y una consulta real (local o remota). `--todos` lista los equipos de la tailnet y cuales tienen agente.
 
 Probado en Linux con un llama-server simulado (arranque, latidos, reinicio, apagado sin huerfanos). Instalado en Windows real en la PC de Arturo (nodo 1, RTX 5060 Ti, CUDA 13.4, 86,9 t/s). **Norton 360 bloqueo las conexiones a llama-server y lo puso en cuarentena**: hace falta una exclusion para la carpeta del proyecto en equipos con antivirus de terceros. (Norton ya se desinstalo de esa PC.) Registro de avance y proximos pasos en `docs/avance.md`.
 
 ### Pendiente en el nodo
-- Agregar metricas de hardware al latido (RF-18), ver seccion 7.
 - Probar el instalador en las 3 PCs.
+- Confirmar las metricas en la RX 9060 XT real: el camino de AMD se probo en la PC de Arturo (NVIDIA) forzando el lector de contadores, no en una tarjeta AMD.
+- Confirmar en la RTX 3060 y en la RX 9060 XT (Vulkan) que con 2 y 3 consultas a la vez la velocidad por consulta no se cae: la cache unificada se midio solo en la 5060 Ti con CUDA.
 
-### Pendiente: todo el balanceador (`balanceador/`) y las herramientas de evaluacion (`evaluacion/`).
+### Hecho: balanceador y web (`balanceador/`)
+
+Sin dependencias (solo modulos nativos de Node; no hay `npm install`). Se inicia con `iniciar-balanceador.bat`. Rutas, archivos y datos detallados en `balanceador/LEEME.txt`.
+
+- `servidor.js`: rutas HTTP. Latido, login/logout/sesion, conversaciones (listar, crear, leer, eliminar, `POST /api/conversaciones/<id>/mensajes`), `GET /api/estado` (monitoreo) y `GET /api/consumo?desde=<ms>`. Sirve `publico/` con una politica de contenido que **no permite scripts ni estilos en linea** (las pruebas lo verifican).
+- `src/registro.js`: lista de nodos por latidos, baja a los 10 s, rechazo de nodos con otro `modelo`, `llamaTag` o `contextoPorConsulta` (los compara con `cluster.json`; quedan en `rechazados` para mostrarlos), numero fijo de cada nodo y eventos.
+- `src/balanceo.js`: peso, carga relativa, eleccion de nodo, slots y cola.
+- `src/inferencia.js`: consulta a llama-server en streaming (`http` nativo), tiempos de espera, reintento y penalizacion.
+- `src/auth.js` (scrypt, cookie firmada), `src/conversaciones.js`, `src/alan.js` + `config/alan.json`, `src/consultas.js` (`datos/consultas.jsonl` y resumen de consumo), `src/metricas.js` (muestras para los graficos), `src/almacen.js` (escritura atomica).
+- `scripts/semilla.js`: crea en el primer arranque los usuarios `arturo`, `ariel` y `guillermo` (clave = usuario + `123`) con conversaciones de ejemplo.
+- `config/balanceador.json`: tiempos de espera y tamano de la cola (cada clave explicada en `src/config.js`).
+- `publico/`: `login.html`, `index.html` (chat), `nodos.html` (monitoreo), `consumo.html`, `estilos.css` (toda la estetica en variables, tema claro y oscuro) y `js/` (`comun.js`, `login.js`, `chat.js`, `nodos.js`, `consumo.js`). Perfil de diseno y decisiones de interfaz en `.ux-profile.md`: **leerlo antes de tocar la web**.
+- `pruebas/nodo-simulado.js` y `pruebas/probar-balanceador.js`: 33 pruebas automaticas con nodos simulados (`node pruebas/probar-balanceador.js`, usa el puerto 3999 y una carpeta de datos temporal). **Correrlas despues de cada cambio en el balanceador.**
+
+Respuesta de `POST /api/conversaciones/<id>/mensajes` al navegador, por SSE con eventos propios (no se reenvia el formato de llama-server): `{tipo:"inicio",nodo,numero,gpu}`, `{tipo:"texto",texto}`, `{tipo:"fin",nodo,numero,gpu,tokensEntrada,tokensSalida,tokensPorSegundo,msPrimerToken,msTotal,intentos,titulo}`, `{tipo:"error",codigo,mensaje}`. La respuesta HTTP empieza recien con el primer token: antes de eso los errores son codigos normales (503 `ocupado` / `sin_nodos`, 400 `consulta_invalida`). El chat no muestra que nodo respondio (decision del grupo); eso se ve en Nodos y Consumo.
+
+Probado contra el nodo 1 real con todo el sistema (agente 1.1.1): primer token en ~0,4 s y ~83 t/s con una consulta, ~75 t/s cada una con 3 usuarios a la vez, ~69 con 4, y 6 a la vez (4 slots y cola) en 5 s. Caida de llama-server a mitad de una respuesta: error `cortada` al usuario, 503 `sin_nodos` mientras tanto y nodo `listo` de nuevo en ~6 s. Agente cortado de golpe: fuera de la lista a los 10 s de su ultimo latido. La web se reviso en el navegador (375 a 1920 px, claro y oscuro, revision de interfaz completa) con nodos simulados y con el nodo 1 real; falta con los tres nodos reales.
+
+**Conocido, sin arreglar:** el modelo a veces pasa al chino en medio de una respuesta (1 a 2 % de las respuestas, cerca del 7 % en algunas preguntas). No lo arreglan ni la temperatura (mas baja empeora) ni una frase en el prompt. Si lo arregla el campo `grammar` en la consulta a llama-server, excluyendo los caracteres chinos, japoneses y coreanos (medido: 0 de 168, misma velocidad), a costa de que Alan no pueda escribirlos aunque se los pidan. No esta aplicado: decision del grupo (seccion 13). Mediciones en `docs/avance.md`, entrada del 16/11/2026.
+
+### Pendiente en el balanceador
+Herramientas de evaluacion (`evaluacion/`, etapa 6 de la seccion 11). Los graficos de hardware de `nodos.html` se llenan con nodos que corren el agente 1.1.0 o posterior; con un agente anterior quedan vacios.
 
 ## 5. Contrato nodo <-> balanceador
 
@@ -76,7 +99,7 @@ Probado en Linux con un llama-server simulado (arranque, latidos, reinicio, apag
 POST http://<balanceador>:3000/api/nodos/latido
 {
   "id": "pcarturomesa",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "urlInferencia": "http://100.67.163.5:8080",
   "urlAgente": "http://100.67.163.5:8090",
   "gpu": "NVIDIA GeForce RTX 5060 Ti",
@@ -90,14 +113,20 @@ POST http://<balanceador>:3000/api/nodos/latido
   "estado": "cargando | listo | sin_respuesta | caido",
   "reinicios": 0,
   "segundosActivo": 1234,
-  "metricas": { ... }   // PENDIENTE, ver seccion 7
+  "metricas": {         // ver seccion 7; cualquier valor puede ser null
+    "fuente": "nvidia-smi | contadores-windows | null",
+    "gpuPorcentaje": 26, "vramUsadaMB": 7075, "vramTotalMB": 16311,
+    "temperaturaC": 45, "potenciaW": 53.1,
+    "cpuPorcentaje": 8, "ramUsadaMB": 14200, "ramTotalMB": 32000
+  }
 }
 ```
 
 Reglas del balanceador:
 - Nodo nuevo en el primer latido; sin latido por **10 s** -> fuera de la lista (RNF-02).
 - Solo se envian consultas a nodos con `estado: "listo"`.
-- Rechazar nodos cuyo `modelo` o `llamaTag` no coincidan con los esperados (consistencia, RNF-13).
+- Rechazar nodos cuyo `modelo`, `llamaTag` o `contextoPorConsulta` no coincidan con los de `cluster.json` (consistencia, RNF-13).
+- Respuesta al latido: `200 {"ok":true}`, o `409 {"ok":false,"error":"motivo"}` si el nodo se rechaza (el agente muestra el motivo en su log).
 
 **Inferencia** (balanceador -> llama-server): API compatible con OpenAI.
 
@@ -119,9 +148,10 @@ Node.js liviano. Dependencias minimas (Express esta bien; nada de frameworks pes
 - **Peso de una consulta** = tokens del historial enviado + `max_tokens`. Estimar tokens como `caracteres / 4`, o usar `/tokenize` si no agrega latencia relevante.
 - **Capacidad de un nodo** = `tokensPorSegundo` (medido en la instalacion).
 - **Carga relativa** = suma de pesos en proceso en ese nodo / capacidad.
-- Elegir el nodo `listo` con **menor carga relativa** que tenga un slot libre (consultas activas < `paralelo`).
+- Elegir el nodo `listo` con **menor carga relativa** que tenga un slot libre (consultas activas < `paralelo`). La carga se calcula **contando la consulta nueva**: `(pesos en proceso + peso nuevo) / capacidad`. Asi, entre dos nodos libres gana el mas rapido y una consulta pesada va al nodo con mas capacidad libre.
 - Sin slots libres en ningun nodo -> **cola** FIFO de tamano limitado; cola llena -> HTTP 503 "ocupado" (contrapresion).
 - Fallo del nodo **antes del primer token** -> reintentar en otro nodo (excluyendo el que fallo). Fallo **a mitad** de la respuesta -> error al usuario, que reintenta (no se reanuda).
+- Un nodo que falla (no conecta, no responde, HTTP 503, o corta a mitad) queda **penalizado**: no recibe consultas por `penalizacionMs` o hasta que su latido pase de no listo a `listo`. Un HTTP 500 no penaliza (puede ser culpa de la consulta), solo se reintenta en otro nodo.
 - Opcional (RF-27): estrategias intercambiables por configuracion (`round-robin`, `menos-conexiones`, `ponderado-por-peso`) para compararlas.
 
 ### Persistencia
@@ -130,7 +160,7 @@ Archivos en `balanceador/datos/`, sin base de datos:
 - `conversaciones/<usuario>/<id>.json`: mensajes de cada conversacion.
 - `consultas.jsonl`: una linea por consulta (usuario, conversacion, nodo, tokens entrada/salida, tiempo hasta primer token, tiempo total, tokens/s, resultado, fecha). Base de los modulos de consumo y de las pruebas.
 - Escrituras atomicas (escribir a temporal y renombrar).
-- Script `semilla` que crea los 3 usuarios con conversaciones de ejemplo (RF-02). Nombres de usuario: **pendiente de definir por el grupo**.
+- Script `semilla` que crea los 3 usuarios con conversaciones de ejemplo (RF-02). Nombres de usuario: por ahora `arturo`, `ariel` y `guillermo` (el grupo puede cambiarlos en `scripts/semilla.js`).
 
 ### Configuracion de Alan (RF-11 a RF-13)
 Un unico archivo, por ejemplo `balanceador/config/alan.json`, con prompt de sistema, temperatura y `max_tokens`. Lo agrega el balanceador al principio de cada consulta; el navegador nunca lo envia ni lo puede cambiar. Borrador del prompt:
@@ -147,12 +177,15 @@ Un unico archivo, por ejemplo `balanceador/config/alan.json`, con prompt de sist
 
 Frontend: HTML + CSS + JS sin build (sin React ni bundler). Graficos con Chart.js desde CDN. Estilos en un CSS aparte con variables, para poder cambiar la estetica sin tocar la logica (RF-14). Todas las paginas y la API (salvo `/api/nodos/latido` y el login) requieren sesion (RNF-08).
 
-## 7. Metricas de hardware del nodo (pendiente, RF-18)
+## 7. Metricas de hardware del nodo (hecho, RF-18)
 
-Agregar a `agente.js` un objeto `metricas` en el latido, leido cada pocos segundos:
-- **NVIDIA:** `nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits`.
-- **AMD en Windows:** contadores de rendimiento via PowerShell, por ejemplo `Get-Counter '\GPU Engine(*engtype_3D)\Utilization Percentage'` (sumar por adaptador) y `'\GPU Adapter Memory(*)\Dedicated Usage'`. Temperatura y watts **no estan disponibles de forma estandar**: enviar `null` y que la web muestre "no disponible".
-- El comando que falle no debe tumbar el agente.
+`agente.js` (desde la version 1.1.0) lee las metricas cada 3 s y las envia en el objeto `metricas` del latido (forma en la seccion 5). Tambien se ven en `GET /estado` del agente.
+
+- **NVIDIA** (`fuente: "nvidia-smi"`): `nvidia-smi --query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits`. Con varias tarjetas se toma la del indice de `dispositivo` en `config.json` (`CUDA0` -> 0) si coincide el nombre; si no, la de mas memoria.
+- **AMD o Intel en Windows** (`fuente: "contadores-windows"`): `metricas-gpu.ps1`, un proceso de PowerShell que el agente deja corriendo y que escribe una linea JSON por lectura. Lee los contadores de rendimiento por WMI (`Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine` y `..._GPUAdapterMemory`) y **no** con `Get-Counter`, porque los nombres de `Get-Counter` cambian con el idioma de Windows. Toma el adaptador con mas memoria dedicada en uso; el uso es el del motor mas ocupado (como el Administrador de tareas), no solo el motor 3D, porque Vulkan puede trabajar en otro motor. Temperatura y potencia **no estan disponibles de forma estandar**: van `null` y la web muestra "No disponible".
+- **Procesador y memoria del equipo**: modulo `os` de Node, en todos los nodos.
+- Una lectura que falla no tumba el agente: ese dato va `null`, el motivo queda en el log (sin repetirse en cada lectura) y el lector de PowerShell se reinicia con espera creciente, hasta 60 s. Si la GPU deja de informar por mas de 12 s, sus valores pasan a `null` en vez de quedar congelados.
+- En el balanceador: `src/registro.js` sanea lo que llega, `src/metricas.js` guarda las muestras y `publico/js/nodos.js` las grafica.
 
 ## 8. Requerimientos (resumen)
 
@@ -224,3 +257,4 @@ No funcionales: RNF-01 sigue con nodos caidos; RNF-02 baja en <= 10 s; RNF-03 al
 - Nombres de los 3 usuarios de prueba.
 - Modelo de la nube para la comparacion (uno chico y barato, y opcionalmente uno grande como referencia).
 - Si entra la parte multiagente (nodos que ofertan por las consultas, protocolo de Red de Contratos). Si no entra, va a fuera de alcance.
+- Si se aplica la gramatica que impide que Alan pase al chino en medio de una respuesta (ver "Conocido, sin arreglar" en la seccion 4).

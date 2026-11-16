@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alan · Iniciar sesión</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body class="pagina-acceso">
+  <main class="acceso">
+    <div class="acceso-tarjeta">
+      <div class="acceso-encabezado">
+        <p class="marca"><img src="/favicon.svg" alt="" width="28" height="28">Alan</p>
+        <h1>Iniciar sesión</h1>
+        <p class="descripcion">Ingrese con su usuario del proyecto para conversar con Alan.</p>
+      </div>
+
+      <form class="acceso-formulario" id="formulario" novalidate>
+        <p class="alerta" id="error-general" role="alert" hidden></p>
+        <div class="campo">
+          <label for="usuario">Usuario</label>
+          <input id="usuario" name="usuario" type="text" autocomplete="username" autocapitalize="none"
+                 spellcheck="false" required aria-describedby="usuario-error">
+          <p class="campo-error" id="usuario-error" role="alert" hidden></p>
+        </div>
+        <div class="campo">
+          <label for="clave">Contraseña</label>
+          <input id="clave" name="clave" type="password" autocomplete="current-password" required
+                 aria-describedby="clave-error">
+          <p class="campo-error" id="clave-error" role="alert" hidden></p>
+        </div>
+        <button type="submit" class="boton boton-primario boton-ancho" id="entrar">Iniciar sesión</button>
+      </form>
+
+      <p class="acceso-nota">Las cuentas las crea el grupo del proyecto. Si todavía no tiene una, pídala a un integrante.</p>
+    </div>
+  </main>
+  <script src="/js/login.js" defer></script>
+</body>
+</html>

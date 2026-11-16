@@ -1,0 +1,792 @@
+'use strict';
+/*
+ * chat.js - Pagina del chat (RF-05 a RF-10). Patron de pagina: panel dividido.
+ *
+ *   Izquierda: conversaciones del usuario. Derecha: la conversacion abierta y el mensaje nuevo.
+ *   La respuesta de Alan llega por SSE y se muestra a medida que se genera.
+ *
+ * La direccion dice que se ve:  #c=<id> una conversacion,  #nueva una conversacion nueva
+ * (se guarda recien con el primer mensaje),  y sin nada la mas reciente. En pantallas
+ * angostas se ve una cosa por vez: la lista, o la conversacion a pantalla completa.
+ *
+ * Despues de cualquier respuesta que no termina bien se vuelve a pedir la conversacion al
+ * balanceador: lo que se muestra es siempre lo que quedo guardado.
+ */
+(() => {
+  const { $, crear, api, errorDe, ErrorApi, SIN_CONEXION, iniciarPagina, fechaCorta, leerVariable } = window.Alan;
+
+  const ANGOSTO = window.matchMedia('(max-width: 767.98px)');
+  const TITULO_NUEVA = 'Conversación nueva';
+  // Errores con los que el balanceador NO guardo el mensaje: se devuelve al campo.
+  const NO_GUARDADO = new Set(['mensaje_vacio', 'mensaje_largo', 'pedido_grande', 'pedido_invalido', 'en_curso', 'no_encontrada']);
+  const eliminadas = new Set(); // conversaciones que esta ventana elimino (o esta eliminando)
+
+  const estado = {
+    asistente: 'Alan',
+    conversaciones: [], // resumenes, la mas reciente primero
+    actual: null,       // conversacion abierta con sus mensajes (null = nueva, todavia sin guardar)
+    generando: null,    // { id, control } de la respuesta que esta recibiendo esta ventana
+    sondeo: null,       // temporizador mientras otra ventana genera la respuesta
+    pedido: 0,          // numero de la ultima apertura, para descartar respuestas viejas
+    creando: false,
+  };
+
+  const ui = {
+    listaPanel: document.querySelector('.lista-panel'),
+    detalle: document.querySelector('.detalle'),
+    lista: $('lista'),
+    crear: $('crear'),
+    volver: $('volver'),
+    alternarLista: $('alternar-lista'),
+    pistaLista: $('pista-lista'),
+    titulo: $('titulo-conversacion'),
+    eliminar: $('eliminar'),
+    hilo: $('hilo'),
+    mensajes: $('mensajes'),
+    formulario: $('formulario'),
+    rotulo: $('rotulo-mensaje'),
+    mensaje: $('mensaje'),
+    error: $('mensaje-error'),
+    enviar: $('enviar'),
+    detener: $('detener'),
+    anuncio: $('anuncio'),
+    dialogo: $('dialogo-eliminar'),
+    dialogoTitulo: $('dialogo-titulo'),
+    dialogoTexto: $('dialogo-texto'),
+    dialogoError: $('dialogo-error'),
+    dialogoCancelar: $('dialogo-cancelar'),
+    dialogoConfirmar: $('dialogo-confirmar'),
+  };
+
+  const pausa = (ms) => new Promise((resolver) => setTimeout(resolver, ms));
+  const idActual = () => (estado.actual ? estado.actual.id : null);
+  function anunciar(texto) { ui.anuncio.textContent = texto; }
+
+  // ---------- Texto con formato ----------
+  // Alan responde con Markdown simple (negrita, listas, codigo). Se arma con nodos del DOM,
+  // nunca con innerHTML: el texto del modelo no puede inyectar HTML.
+  const EN_LINEA = /(`[^`\n]+`|\*\*[^\n]+?\*\*|\*[^\s*][^\n*]*\*)/g;
+
+  function enLinea(texto, destino) {
+    let ultimo = 0;
+    for (const marca of texto.matchAll(EN_LINEA)) {
+      if (marca.index > ultimo) destino.append(texto.slice(ultimo, marca.index));
+      const trozo = marca[0];
+      if (trozo.startsWith('`')) {
+        destino.append(crear('code', { texto: trozo.slice(1, -1) }));
+      } else {
+        const fuerte = trozo.startsWith('**');
+        const elemento = crear(fuerte ? 'strong' : 'em');
+        enLinea(trozo.slice(fuerte ? 2 : 1, fuerte ? -2 : -1), elemento);
+        destino.append(elemento);
+      }
+      ultimo = marca.index + trozo.length;
+    }
+    if (ultimo < texto.length) destino.append(texto.slice(ultimo));
+  }
+
+  function conFormato(texto) {
+    const fragmento = document.createDocumentFragment();
+    const lineas = texto.replace(/\r/g, '').split('\n');
+    let parrafo = []; // lineas del parrafo que se esta juntando
+    let lista = null; // <ul> u <ol> que se esta llenando
+    const cerrarParrafo = () => {
+      if (parrafo.length === 0) return;
+      const p = crear('p');
+      parrafo.forEach((linea, i) => {
+        if (i > 0) p.append(crear('br'));
+        enLinea(linea, p);
+      });
+      fragmento.append(p);
+      parrafo = [];
+    };
+    for (let i = 0; i < lineas.length; i++) {
+      const linea = lineas[i];
+      if (/^\s*```/.test(linea)) {
+        cerrarParrafo();
+        lista = null;
+        const codigo = [];
+        for (i++; i < lineas.length && !/^\s*```/.test(lineas[i]); i++) codigo.push(lineas[i]);
+        fragmento.append(crear('pre', null, crear('code', { texto: codigo.join('\n') })));
+        continue;
+      }
+      if (!linea.trim()) { cerrarParrafo(); continue; } // una linea en blanco no corta la lista
+      const titulo = /^#{1,6}\s+(.*)$/.exec(linea);
+      if (titulo) {
+        cerrarParrafo();
+        lista = null;
+        const h = crear('h4');
+        enLinea(titulo[1], h);
+        fragmento.append(h);
+        continue;
+      }
+      const item = /^\s*(?:([-*•])|(\d+)[.)])\s+(.*)$/.exec(linea);
+      if (item) {
+        cerrarParrafo();
+        const tipo = item[1] ? 'ul' : 'ol';
+        if (!lista || lista.localName !== tipo) {
+          lista = crear(tipo, { start: tipo === 'ol' && item[2] !== '1' ? item[2] : null });
+          fragmento.append(lista);
+        }
+        const li = crear('li');
+        enLinea(item[3], li);
+        lista.append(li);
+        continue;
+      }
+      lista = null;
+      parrafo.push(linea);
+    }
+    cerrarParrafo();
+    return fragmento;
+  }
+
+  // ---------- Mensajes ----------
+  // Nota al pie de una respuesta. El chat no dice que nodo respondio ni a que velocidad
+  // (transparencia, RNF-04): eso se ve en los modulos de nodos y de consumo.
+  function metaDe(m) {
+    if (m.ejemplo) return 'Conversación de ejemplo';
+    if (m.incompleta) return 'Respuesta incompleta';
+    if (m.motivoFin === 'length') return 'La respuesta llegó al largo máximo';
+    return '';
+  }
+
+  function mensajeUsuario(texto) {
+    return crear('article', { clase: 'mensaje mensaje-usuario' },
+      crear('h3', { clase: 'solo-lectores', texto: 'Usted' }), crear('p', { texto }));
+  }
+
+  function mensajeAlan(m) {
+    const texto = crear('div', { clase: 'prosa' }, conFormato(m.texto || ''));
+    const meta = crear('p', { clase: 'mensaje-meta', texto: metaDe(m) });
+    meta.hidden = !meta.textContent;
+    const raiz = crear('article', { clase: 'mensaje mensaje-alan' },
+      crear('h3', { clase: 'mensaje-autor', texto: estado.asistente }), texto, meta);
+    return { raiz, texto, meta };
+  }
+
+  function aviso(texto, etiqueta, accion) {
+    const caja = crear('div', { clase: 'aviso' }, crear('p', { texto }));
+    if (etiqueta) {
+      const boton = crear('button', { type: 'button', clase: 'boton boton-secundario', texto: etiqueta });
+      boton.addEventListener('click', accion);
+      caja.append(boton);
+    }
+    return caja;
+  }
+
+  let hiloPintado = null;    // conversacion que muestra el hilo (su id, o 'nueva')
+  let filasPintadas = null;  // ids de las conversaciones ya listadas; null hasta la primera vez
+  const cercaDelFinal = () => ui.hilo.scrollHeight - ui.hilo.scrollTop - ui.hilo.clientHeight < 80;
+  function alFinal() { ui.hilo.scrollTop = ui.hilo.scrollHeight; }
+
+  // Dibuja la conversacion abierta y, debajo, lo que haya pendiente: una respuesta que
+  // falta, una que quedo por la mitad, o una que se esta generando en otra ventana.
+  function pintarHilo(mensajeError) {
+    detenerSondeo();
+    const c = estado.actual;
+    ui.titulo.textContent = c ? c.titulo : TITULO_NUEVA;
+    ui.eliminar.hidden = !c;
+    ui.mensajes.replaceChildren();
+    // Al pasar a otra conversacion el hilo aparece; al redibujar la misma, no.
+    const clave = c ? c.id : 'nueva';
+    if (clave !== hiloPintado) {
+      hiloPintado = clave;
+      ui.mensajes.classList.remove('cambia');
+      void ui.mensajes.offsetWidth; // reinicia la animacion
+      ui.mensajes.classList.add('cambia');
+    }
+    if (!c || c.mensajes.length === 0) {
+      ui.mensajes.append(crear('div', { clase: 'vacio' },
+        crear('h3', { texto: !c && estado.conversaciones.length === 0 ? 'Todavía no hay conversaciones' : TITULO_NUEVA }),
+        crear('p', { texto: `Escriba su consulta en el campo de abajo para conversar con ${estado.asistente}.` })));
+    }
+    if (c) {
+      for (const m of c.mensajes) ui.mensajes.append(m.rol === 'usuario' ? mensajeUsuario(m.texto) : mensajeAlan(m).raiz);
+      const ultimo = c.mensajes[c.mensajes.length - 1];
+      const reintentar = () => generar({ reintentar: true });
+      if (c.enCurso) {
+        ui.mensajes.append(aviso(`${estado.asistente} está respondiendo esta conversación. La respuesta aparece aquí al terminar.`));
+        sondear(c.id);
+      } else if (estado.generando && estado.generando.id === c.id) {
+        // La respuesta en curso la dibuja generar().
+      } else if (ultimo && ultimo.rol === 'usuario') {
+        ui.mensajes.append(aviso(mensajeError || 'Este mensaje todavía no tiene respuesta.', 'Reintentar respuesta', reintentar));
+      } else if (ultimo && ultimo.incompleta) {
+        const motivo = ultimo.motivo === 'detenida'
+          ? 'La respuesta se detuvo antes de terminar.'
+          : 'La respuesta se cortó porque el nodo dejó de responder.';
+        ui.mensajes.append(aviso(mensajeError || motivo, 'Generar de nuevo', reintentar));
+      }
+    }
+    actualizarRedactor();
+    alFinal();
+  }
+
+  // Otra ventana esta generando la respuesta: se consulta hasta que termine.
+  function sondear(id) {
+    detenerSondeo();
+    estado.sondeo = setTimeout(async () => {
+      estado.sondeo = null;
+      if (idActual() !== id) return;
+      try {
+        const c = await api(`/api/conversaciones/${id}`);
+        if (idActual() !== id) return;
+        if (c.enCurso) { sondear(id); return; }
+        estado.actual = c;
+        anotarEnLista(c);
+        pintarHilo();
+      } catch (e) {
+        if (e.codigo === 'no_encontrada') { quitarDeLista(id); irA(null, true); } else if (idActual() === id) sondear(id);
+      }
+    }, 1500);
+  }
+
+  function detenerSondeo() {
+    clearTimeout(estado.sondeo);
+    estado.sondeo = null;
+  }
+
+  // Vuelve a pedir la conversacion y la dibuja. "mensajeError" explica por que falta la respuesta.
+  async function refrescar(id, mensajeError) {
+    if (idActual() !== id) return;
+    try {
+      const c = await api(`/api/conversaciones/${id}`);
+      if (idActual() !== id) return;
+      estado.actual = c;
+      anotarEnLista(c);
+      pintarHilo(mensajeError);
+    } catch (e) {
+      if (idActual() !== id) return;
+      if (e.codigo === 'no_encontrada') { quitarDeLista(id); irA(null, true); return; }
+      pintarHilo(mensajeError || e.message); // sin conexion: queda lo que hay en pantalla
+    }
+  }
+
+  // ---------- Redactor ----------
+  function errorRedactor(texto) {
+    ui.error.textContent = texto;
+    ui.error.hidden = false;
+  }
+
+  function quitarErrorRedactor() {
+    ui.error.hidden = true;
+  }
+
+  function ajustarAltura() {
+    ui.mensaje.style.height = 'auto';
+    ui.mensaje.style.height = `${Math.min(ui.mensaje.scrollHeight + 2, 200)}px`;
+  }
+
+  function actualizarRedactor() {
+    const aqui = Boolean(estado.generando) && estado.generando.id === idActual();
+    ui.enviar.hidden = aqui;
+    ui.detener.hidden = !aqui;
+  }
+
+  // El borrador de cada conversacion sobrevive a cambiar de conversacion y a recargar.
+  const claveBorrador = () => `alan-borrador:${idActual() || 'nueva'}`;
+  function guardarBorrador() {
+    try {
+      if (ui.mensaje.value) sessionStorage.setItem(claveBorrador(), ui.mensaje.value);
+      else sessionStorage.removeItem(claveBorrador());
+    } catch { /* sin almacenamiento: no hay borrador, nada mas */ }
+  }
+  function restaurarBorrador() {
+    let texto = '';
+    try { texto = sessionStorage.getItem(claveBorrador()) || ''; } catch { /* idem */ }
+    ui.mensaje.value = texto;
+    ajustarAltura();
+    quitarErrorRedactor();
+  }
+
+  // ---------- Respuesta de Alan ----------
+  // Lee la respuesta por SSE. Devuelve { fin } si termino bien o { corte } si el balanceador
+  // aviso que el nodo fallo a mitad. Sin ninguno de los dos, se perdio la conexion.
+  async function recibir(id, cuerpo, senal, alEvento) {
+    const respuesta = await fetch(`/api/conversaciones/${id}/mensajes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+      signal: senal,
+    });
+    if (!respuesta.ok) throw await errorDe(respuesta);
+    const lector = respuesta.body.getReader();
+    const decodificador = new TextDecoder();
+    const resultado = {};
+    let pendiente = '';
+    for (;;) {
+      const { done, value } = await lector.read();
+      if (done) return resultado;
+      pendiente += decodificador.decode(value, { stream: true });
+      let limite;
+      while ((limite = pendiente.indexOf('\n\n')) >= 0) {
+        const linea = pendiente.slice(0, limite);
+        pendiente = pendiente.slice(limite + 2);
+        if (!linea.startsWith('data: ')) continue;
+        const evento = JSON.parse(linea.slice(6));
+        if (evento.tipo === 'fin') resultado.fin = evento;
+        else if (evento.tipo === 'error') resultado.corte = evento;
+        else alEvento(evento);
+      }
+    }
+  }
+
+  // Envia un mensaje ({ texto }) o pide de nuevo la respuesta que falta ({ reintentar: true }).
+  async function generar(cuerpo) {
+    const conversacion = estado.actual;
+    if (!conversacion) return;
+    if (estado.generando) {
+      errorRedactor(`${estado.asistente} está respondiendo en otra conversación. Espere a que termine y reintente.`);
+      return;
+    }
+    const id = conversacion.id;
+    const control = new AbortController();
+    estado.generando = { id, control };
+    conversacion.enCurso = false;
+
+    if (cuerpo.reintentar) {
+      const ultimo = conversacion.mensajes[conversacion.mensajes.length - 1];
+      if (ultimo && ultimo.rol === 'asistente' && ultimo.incompleta) conversacion.mensajes.pop();
+    } else {
+      conversacion.mensajes.push({ rol: 'usuario', texto: cuerpo.texto, fecha: new Date().toISOString() });
+      contarEnLista(conversacion); // la lista ya cuenta el mensaje enviado, sin esperar la respuesta
+    }
+    hiloPintado = id; // es la misma conversacion (aunque recien se haya creado): el hilo no vuelve a aparecer entero
+    pintarHilo();
+    // Lo nuevo entra con movimiento: el mensaje recien enviado y la respuesta que empieza.
+    if (!cuerpo.reintentar) {
+      const enviado = [...ui.mensajes.querySelectorAll('.mensaje-usuario')].pop();
+      if (enviado) enviado.classList.add('entra');
+    }
+    const vista = mensajeAlan({ texto: '' });
+    vista.raiz.classList.add('entra', 'escribiendo');
+    vista.texto.append(crear('p', { clase: 'mensaje-espera' },
+      crear('span', { clase: 'puntos', 'aria-hidden': 'true' }, crear('span'), crear('span'), crear('span')),
+      crear('span', { texto: `${estado.asistente} está preparando la respuesta…` })));
+    ui.mensajes.append(vista.raiz);
+    alFinal();
+    anunciar(`${estado.asistente} está preparando la respuesta.`);
+
+    // El texto se redibuja a lo sumo una vez por cuadro, aunque lleguen muchos tokens juntos.
+    let texto = '';
+    let cuadro = 0;
+    const pintar = () => {
+      cuadro = 0;
+      if (!vista.raiz.isConnected) return;
+      const pegado = cercaDelFinal();
+      vista.texto.replaceChildren(conFormato(texto));
+      if (pegado) alFinal();
+    };
+    const alEvento = (evento) => {
+      if (evento.tipo !== 'texto') return;
+      texto += evento.texto;
+      if (!cuadro) cuadro = requestAnimationFrame(pintar);
+    };
+
+    let resultado;
+    try { resultado = await recibir(id, cuerpo, control.signal, alEvento); } catch (e) { resultado = { fallo: e }; }
+    cancelAnimationFrame(cuadro);
+    estado.generando = null;
+    vista.raiz.classList.remove('escribiendo');
+    actualizarRedactor();
+    if (eliminadas.has(id)) return; // la conversacion se elimino mientras Alan respondia
+
+    const { fin, corte, fallo } = resultado;
+    if (fin) {
+      const mensaje = { ...fin, rol: 'asistente', texto };
+      conversacion.mensajes.push(mensaje);
+      if (fin.titulo) conversacion.titulo = fin.titulo;
+      conversacion.actualizada = fin.fecha || new Date().toISOString();
+      anotarEnLista(conversacion);
+      if (estado.actual === conversacion && vista.raiz.isConnected) {
+        pintar();
+        vista.meta.textContent = metaDe(mensaje);
+        vista.meta.hidden = !vista.meta.textContent;
+        ui.titulo.textContent = conversacion.titulo;
+      } else {
+        await refrescar(id);
+      }
+      anunciar('Respuesta completa.');
+    } else if (fallo && fallo.name === 'AbortError') {
+      await pausa(250); // el balanceador guarda lo que alcanzo a llegar
+      await refrescar(id);
+      anunciar('Respuesta detenida.');
+    } else if (fallo instanceof ErrorApi && NO_GUARDADO.has(fallo.codigo)) {
+      await refrescar(id);
+      if (cuerpo.texto && idActual() === id) {
+        ui.mensaje.value = cuerpo.texto;
+        ajustarAltura();
+        guardarBorrador();
+      }
+      errorRedactor(fallo.message);
+    } else {
+      let motivo = 'Se perdió la conexión con el balanceador antes de terminar la respuesta.';
+      if (corte) motivo = corte.mensaje;
+      else if (fallo) motivo = fallo instanceof ErrorApi ? fallo.message : SIN_CONEXION;
+      await refrescar(id, motivo);
+      anunciar('No se pudo completar la respuesta.');
+    }
+  }
+
+  // ---------- Lista de conversaciones ----------
+  const cuantos = (n) => (n === 0 ? 'Sin mensajes' : n === 1 ? '1 mensaje' : `${n} mensajes`);
+  const metaDeFila = (resumen) => `${fechaCorta(resumen.actualizada)} · ${cuantos(resumen.mensajes)}`;
+
+  function pintarLista() {
+    const enfocada = document.activeElement && document.activeElement.classList.contains('fila')
+      ? document.activeElement.dataset.id : null;
+    ui.lista.removeAttribute('aria-busy');
+    ui.lista.replaceChildren();
+    if (estado.conversaciones.length === 0) {
+      ui.lista.append(crear('li', { clase: 'lista-vacia' },
+        crear('h2', { texto: 'Todavía no hay conversaciones' }),
+        crear('p', { texto: `Envíe su primer mensaje para empezar a conversar con ${estado.asistente}.` })));
+      return;
+    }
+    // Una sola fila entra en el orden del tabulador; entre filas se pasa con las flechas.
+    const actual = idActual();
+    const conTab = estado.conversaciones.some((c) => c.id === actual) ? actual : estado.conversaciones[0].id;
+    // La primera vez las filas aparecen una tras otra; despues solo se anima la que es nueva.
+    const inicial = filasPintadas === null;
+    ui.lista.classList.toggle('lista-inicial', inicial);
+    estado.conversaciones.forEach((c, i) => {
+      const fila = crear('button', {
+        type: 'button', clase: 'fila', 'data-id': c.id,
+        'aria-current': c.id === actual ? 'true' : null, tabindex: c.id === conTab ? '0' : '-1',
+      },
+      crear('span', { clase: 'fila-titulo', texto: c.titulo }),
+      crear('span', { clase: 'fila-meta', texto: metaDeFila(c) }));
+      if (inicial) fila.style.setProperty('--i', String(i));
+      else if (!filasPintadas.has(c.id)) fila.classList.add('entra');
+      ui.lista.append(crear('li', null, fila));
+      if (c.id === enfocada) fila.focus();
+    });
+    filasPintadas = new Set(estado.conversaciones.map((c) => c.id));
+  }
+
+  // Agrega o actualiza el resumen de una conversacion y la lleva a su lugar en la lista.
+  function anotarEnLista(c) {
+    const resumen = { id: c.id, titulo: c.titulo, creada: c.creada, actualizada: c.actualizada, mensajes: c.mensajes.length };
+    estado.conversaciones = [resumen, ...estado.conversaciones.filter((x) => x.id !== c.id)]
+      .sort((a, b) => (a.actualizada < b.actualizada ? 1 : -1));
+    pintarLista();
+  }
+
+  // Pone al dia la cuenta de mensajes de una fila sin redibujar la lista (asi no se corta
+  // la animacion de la fila que acaba de entrar).
+  function contarEnLista(c) {
+    const resumen = estado.conversaciones.find((x) => x.id === c.id);
+    if (!resumen) return;
+    resumen.mensajes = c.mensajes.length;
+    const meta = ui.lista.querySelector(`.fila[data-id="${c.id}"] .fila-meta`);
+    if (meta) meta.textContent = metaDeFila(resumen);
+  }
+
+  function quitarDeLista(id) {
+    estado.conversaciones = estado.conversaciones.filter((c) => c.id !== id);
+    if (idActual() === id) estado.actual = null;
+    try { sessionStorage.removeItem(`alan-borrador:${id}`); } catch { /* sin almacenamiento */ }
+    pintarLista();
+  }
+
+  // ---------- Navegacion ----------
+  function idDeLaDireccion() {
+    const partes = /^#c=([a-f0-9]{16})$/.exec(location.hash);
+    return partes ? partes[1] : null;
+  }
+
+  // destino: id de una conversacion, 'nueva', o null (la mas reciente, o la lista si es angosto)
+  function irA(destino, reemplazar) {
+    const direccion = destino === 'nueva' ? '#nueva' : destino ? `#c=${destino}` : location.pathname;
+    if (reemplazar) history.replaceState(history.state, '', direccion);
+    else history.pushState({ desdeLista: true }, '', direccion);
+    sincronizar();
+  }
+
+  function verDetalle() {
+    document.body.dataset.vista = 'detalle';
+    if (ANGOSTO.matches && !ui.detalle.contains(document.activeElement)) ui.titulo.focus({ preventScroll: true });
+  }
+
+  function verLista() {
+    document.body.dataset.vista = 'lista';
+    if (ui.detalle.contains(document.activeElement)) (ui.lista.querySelector('.fila[tabindex="0"]') || ui.crear).focus();
+  }
+
+  function abrirNueva() {
+    estado.pedido++;
+    estado.actual = null;
+    pintarLista();
+    pintarHilo();
+    restaurarBorrador();
+  }
+
+  async function abrir(id) {
+    const pedido = ++estado.pedido; // deja sin efecto cualquier apertura anterior que siga en camino
+    if (idActual() === id) return;
+    detenerSondeo();
+    try {
+      const c = await api(`/api/conversaciones/${id}`);
+      if (pedido !== estado.pedido) return;
+      estado.actual = c;
+      pintarLista();
+      pintarHilo();
+      restaurarBorrador();
+    } catch (e) {
+      if (pedido !== estado.pedido) return;
+      if (e.codigo === 'no_encontrada') { quitarDeLista(id); irA(null, true); return; }
+      estado.actual = null;
+      ui.titulo.textContent = 'No se pudo abrir la conversación';
+      ui.eliminar.hidden = true;
+      ui.mensajes.replaceChildren(aviso(e.message, 'Reintentar apertura', () => abrir(id)));
+    }
+  }
+
+  // Muestra lo que dice la direccion.
+  function sincronizar() {
+    const id = idDeLaDireccion();
+    if (id) { verDetalle(); abrir(id); return; }
+    if (location.hash === '#nueva') { verDetalle(); abrirNueva(); return; }
+    if (ANGOSTO.matches) { verLista(); return; }
+    verDetalle();
+    if (estado.conversaciones.length === 0) { abrirNueva(); return; }
+    history.replaceState(history.state, '', `#c=${estado.conversaciones[0].id}`);
+    abrir(estado.conversaciones[0].id);
+  }
+
+  // ---------- Eliminar (con confirmacion) ----------
+  function pedirEliminar() {
+    const c = estado.actual;
+    if (!c) return;
+    const n = c.mensajes.length;
+    const respondiendo = estado.generando && estado.generando.id === c.id;
+    const alcance = respondiendo ? 'Se detiene la respuesta en curso y se eliminan sus mensajes.'
+      : n === 0 ? 'La conversación está vacía.'
+        : n === 1 ? 'Se elimina su único mensaje.' : `Se eliminan sus ${n} mensajes.`;
+    ui.dialogoTitulo.textContent = `¿Eliminar la conversación «${c.titulo}»?`;
+    ui.dialogoTexto.textContent = `${alcance} Esta acción no se puede deshacer.`;
+    ui.dialogoError.hidden = true;
+    ui.dialogo.dataset.id = c.id;
+    ui.dialogo.showModal();
+    ui.dialogoCancelar.focus();
+  }
+
+  async function confirmarEliminar() {
+    const id = ui.dialogo.dataset.id;
+    ui.dialogoConfirmar.setAttribute('aria-busy', 'true');
+    ui.dialogoConfirmar.disabled = true;
+    let fallo = null;
+    eliminadas.add(id); // si Alan esta respondiendo ahi, esa respuesta se corta y no hay nada que volver a pedir
+    try {
+      await api(`/api/conversaciones/${id}`, { metodo: 'DELETE' });
+    } catch (e) {
+      if (e.codigo !== 'no_encontrada') fallo = e; // si ya no existia, el resultado es el mismo
+    }
+    ui.dialogoConfirmar.removeAttribute('aria-busy');
+    ui.dialogoConfirmar.disabled = false;
+    if (fallo) {
+      eliminadas.delete(id);
+      if (idActual() === id && !estado.generando) refrescar(id);
+      ui.dialogoError.textContent = fallo.message;
+      ui.dialogoError.hidden = false;
+      return;
+    }
+    if (ui.dialogo.open) ui.dialogo.close();
+    quitarDeLista(id);
+    anunciar('Conversación eliminada.');
+    irA(null, true);
+    (ANGOSTO.matches ? ui.crear : ui.mensaje).focus();
+  }
+
+  // ---------- Eventos ----------
+  ui.formulario.addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const texto = ui.mensaje.value.trim();
+    if (estado.generando) {
+      errorRedactor(estado.generando.id === idActual()
+        ? `${estado.asistente} todavía está respondiendo. Espere a que termine o detenga la respuesta.`
+        : `${estado.asistente} está respondiendo en otra conversación. Espere a que termine para enviar otro mensaje.`);
+      return;
+    }
+    if (!texto) {
+      errorRedactor('Escriba un mensaje antes de enviarlo.');
+      ui.mensaje.focus();
+      return;
+    }
+    if (estado.creando) return;
+    if (!estado.actual) {
+      // Conversacion nueva: se crea recien ahora, con el primer mensaje.
+      estado.creando = true;
+      try {
+        const c = await api('/api/conversaciones', { metodo: 'POST' });
+        try { sessionStorage.removeItem(claveBorrador()); } catch { /* sin almacenamiento */ }
+        estado.pedido++;
+        estado.actual = c;
+        history.replaceState(history.state, '', `#c=${c.id}`);
+        anotarEnLista(c);
+      } catch (e) {
+        errorRedactor(e.message);
+        return;
+      } finally {
+        estado.creando = false;
+      }
+    }
+    ui.mensaje.value = '';
+    ajustarAltura();
+    guardarBorrador();
+    quitarErrorRedactor();
+    generar({ texto });
+  });
+
+  ui.mensaje.addEventListener('keydown', (evento) => {
+    if (evento.key !== 'Enter' || evento.shiftKey || evento.isComposing) return;
+    evento.preventDefault();
+    ui.formulario.requestSubmit();
+  });
+  ui.mensaje.addEventListener('input', () => {
+    quitarErrorRedactor();
+    ajustarAltura();
+    guardarBorrador();
+  });
+
+  ui.detener.addEventListener('click', () => {
+    if (estado.generando) estado.generando.control.abort();
+    ui.mensaje.focus();
+  });
+
+  ui.crear.addEventListener('click', () => {
+    if (estado.actual || document.body.dataset.vista !== 'detalle') irA('nueva', !ANGOSTO.matches);
+    ui.mensaje.focus();
+  });
+
+  ui.volver.addEventListener('click', () => {
+    if (history.state && history.state.desdeLista) history.back(); else irA(null, true);
+  });
+
+  // Mostrar u ocultar el panel de conversaciones (pantallas anchas). La eleccion se recuerda.
+  const SIN_MOVIMIENTO = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const milisegundos = (variable) => Number.parseFloat(leerVariable(variable)) || 0; // "200ms" -> 200
+  let salidaDelPanel = null; // animacion del panel yendose, si hay una en marcha
+
+  function mostrarLista(visible, animar) {
+    const conMovimiento = Boolean(animar) && !SIN_MOVIMIENTO.matches && !ANGOSTO.matches;
+    // Lo que cambia de lugar con el ancho del panel. Se anota donde estaba para llevarlo
+    // suavemente a donde queda, solo con "transform" (no se anima el ancho de nada).
+    const corridos = conMovimiento
+      ? [ui.alternarLista.parentElement, ui.titulo, ui.mensajes, ui.formulario.firstElementChild] : [];
+    const antes = corridos.map((elemento) => elemento.getBoundingClientRect().left);
+    salidaDelPanel = null;
+    for (const animacion of ui.listaPanel.getAnimations()) animacion.cancel();
+    ui.listaPanel.classList.remove('saliendo');
+
+    if (visible) delete document.body.dataset.lista; else document.body.dataset.lista = 'oculta';
+    const etiqueta = visible ? 'Ocultar conversaciones' : 'Mostrar conversaciones';
+    ui.alternarLista.setAttribute('aria-expanded', String(visible));
+    ui.alternarLista.setAttribute('aria-label', etiqueta);
+    ui.pistaLista.textContent = etiqueta;
+    if (!conMovimiento) return;
+
+    const entrada = { duration: milisegundos('--mov-200'), easing: leerVariable('--entrada') || 'ease-out' };
+    corridos.forEach((elemento, i) => {
+      const corrimiento = antes[i] - elemento.getBoundingClientRect().left;
+      if (corrimiento) elemento.animate([{ transform: `translateX(${corrimiento}px)` }, { transform: 'none' }], entrada);
+    });
+    if (visible) {
+      ui.listaPanel.animate([{ transform: 'translateX(-100%)' }, { transform: 'none' }], entrada);
+    } else {
+      ui.listaPanel.classList.add('saliendo'); // sigue a la vista mientras se desliza hacia afuera
+      const salida = ui.listaPanel.animate([{ transform: 'none' }, { transform: 'translateX(-100%)' }],
+        { duration: milisegundos('--mov-150'), easing: leerVariable('--salida') || 'ease-in' });
+      salidaDelPanel = salida;
+      // Si entre tanto se pidio otra cosa, esta salida ya no manda.
+      const terminar = () => { if (salidaDelPanel === salida) ui.listaPanel.classList.remove('saliendo'); };
+      salida.onfinish = terminar;
+      salida.oncancel = terminar;
+    }
+  }
+  ui.alternarLista.addEventListener('click', () => {
+    const visible = document.body.dataset.lista === 'oculta';
+    mostrarLista(visible, true);
+    try { localStorage.setItem('alan-lista', visible ? 'visible' : 'oculta'); } catch { /* sin almacenamiento */ }
+  });
+  try { if (localStorage.getItem('alan-lista') === 'oculta') mostrarLista(false); } catch { /* sin almacenamiento */ }
+
+  ui.lista.addEventListener('click', (evento) => {
+    const fila = evento.target.closest('.fila');
+    if (fila) irA(fila.dataset.id, !ANGOSTO.matches);
+  });
+
+  // Flechas: pasan de una conversacion a otra. Intro: lleva el foco al mensaje.
+  ui.lista.addEventListener('keydown', (evento) => {
+    const fila = evento.target.closest('.fila');
+    if (!fila) return;
+    const filas = [...ui.lista.querySelectorAll('.fila')];
+    const i = filas.indexOf(fila);
+    let destino = null;
+    if (evento.key === 'ArrowDown') destino = filas[Math.min(i + 1, filas.length - 1)];
+    else if (evento.key === 'ArrowUp') destino = filas[Math.max(i - 1, 0)];
+    else if (evento.key === 'Home') destino = filas[0];
+    else if (evento.key === 'End') destino = filas[filas.length - 1];
+    else if (evento.key === 'Enter' && !ANGOSTO.matches) {
+      evento.preventDefault();
+      irA(fila.dataset.id, true);
+      ui.mensaje.focus();
+      return;
+    }
+    if (!destino) return;
+    evento.preventDefault();
+    if (destino === fila) return;
+    fila.tabIndex = -1;
+    destino.tabIndex = 0;
+    destino.focus();
+    if (!ANGOSTO.matches) irA(destino.dataset.id, true);
+  });
+
+  ui.eliminar.addEventListener('click', pedirEliminar);
+  ui.dialogoCancelar.addEventListener('click', () => ui.dialogo.close());
+  ui.dialogoConfirmar.addEventListener('click', confirmarEliminar);
+  // Un clic fuera del cuadro equivale a Cancelar.
+  ui.dialogo.addEventListener('click', (evento) => {
+    if (evento.target !== ui.dialogo) return;
+    const r = ui.dialogo.getBoundingClientRect();
+    const dentro = evento.clientX >= r.left && evento.clientX <= r.right && evento.clientY >= r.top && evento.clientY <= r.bottom;
+    if (!dentro) ui.dialogo.close();
+  });
+
+  document.querySelector('.saltar').addEventListener('click', (evento) => {
+    evento.preventDefault(); // sin cambiar la direccion, que dice que conversacion se ve
+    if (document.body.dataset.vista !== 'detalle') irA('nueva', false);
+    ui.mensaje.focus();
+  });
+
+  window.addEventListener('popstate', sincronizar);
+  ANGOSTO.addEventListener('change', sincronizar);
+
+  // ---------- Inicio ----------
+  async function iniciar() {
+    // Si la lista tarda, se muestran filas de relleno; si llega enseguida, no parpadea nada.
+    const relleno = setTimeout(() => {
+      if (!ui.lista.hasAttribute('aria-busy')) return;
+      ui.lista.replaceChildren(...[1, 2, 3].map(() => crear('li', { clase: 'esqueleto fila-esqueleto', 'aria-hidden': 'true' })));
+    }, 150);
+    try {
+      const sesion = await iniciarPagina();
+      estado.asistente = sesion.asistente || estado.asistente;
+      ui.rotulo.textContent = `Mensaje para ${estado.asistente}`;
+      estado.conversaciones = (await api('/api/conversaciones')).conversaciones;
+    } catch (e) {
+      clearTimeout(relleno);
+      ui.lista.removeAttribute('aria-busy');
+      ui.lista.replaceChildren();
+      document.body.dataset.vista = 'detalle';
+      ui.titulo.textContent = 'No se pudo cargar el chat';
+      ui.mensajes.replaceChildren(aviso(e.message || SIN_CONEXION, 'Cargar de nuevo', () => location.reload()));
+      return;
+    }
+    clearTimeout(relleno);
+    pintarLista();
+    sincronizar();
+  }
+
+  iniciar();
+})();

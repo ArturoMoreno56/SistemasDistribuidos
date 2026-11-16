@@ -1,0 +1,99 @@
+BALANCEADOR - Cluster Alan
+==========================
+
+Corre en el equipo coordinador (la PC de Arturo, direccion en cluster.json).
+Sin dependencias: no hace falta "npm install", solo Node.js 18 o superior.
+
+USAR
+  Iniciar:  doble clic en  balanceador\iniciar-balanceador.bat
+            (dejar la ventana abierta; Ctrl+C para apagar)
+  Ver:      http://localhost:3000            desde el coordinador
+            http://100.67.163.5:3000         desde cualquier equipo de la red Tailscale
+  Los nodos se anuncian solos. No hay lista de nodos que editar.
+  Se puede apagar y volver a iniciar: los nodos se registran de nuevo en 3 s y
+  no se pierden usuarios, conversaciones ni el registro de consultas.
+
+USUARIOS DE PRUEBA
+  La primera vez que arranca, el balanceador crea tres usuarios con
+  conversaciones de ejemplo (scripts/semilla.js):
+    arturo / arturo123      ariel / ariel123      guillermo / guillermo123
+  Para empezar de cero: apagar el balanceador y borrar la carpeta datos\.
+
+PAGINAS (todas piden sesion, salvo el login)
+  /login.html     iniciar sesion
+  /               chat con Alan: conversaciones a la izquierda (el boton con el
+                  icono del panel las oculta o las muestra), respuesta en
+                  streaming, detener, generar de nuevo, eliminar
+  /nodos.html     monitoreo en vivo: tarjeta por nodo, graficos en el tiempo,
+                  resumen del periodo, eventos (altas, bajas, fallos)
+  /consumo.html   tokens por usuario y por nodo, que nodos atendieron a cada
+                  usuario y las ultimas 50 consultas
+
+API
+  POST   /api/nodos/latido                  latidos de los nodos (sin sesion)
+  POST   /api/login    POST /api/logout     GET /api/sesion
+  GET    /api/conversaciones                conversaciones del usuario
+  POST   /api/conversaciones                crea una conversacion
+  GET    /api/conversaciones/<id>           sus mensajes
+  DELETE /api/conversaciones/<id>
+  POST   /api/conversaciones/<id>/mensajes  { texto } o { reintentar: true }
+                                            -> respuesta de Alan por SSE
+  GET    /api/estado                        nodos, cola, eventos y muestras
+  GET    /api/consumo?desde=<ms>            consumo desde esa fecha (0 = todo)
+
+QUE HACE
+  - Alta de un nodo con su primer latido; baja a los 10 s sin latidos.
+  - Rechaza nodos con otro modelo, otra version de llama.cpp u otro contexto
+    (los compara con cluster.json).
+  - Reparte por carga relativa: peso de la consulta (tokens del historial +
+    max_tokens) sobre la capacidad del nodo (tokens/s). Respeta los slots.
+  - Sin slots libres: cola de espera. Cola llena: HTTP 503 "ocupado".
+  - Si un nodo falla antes del primer token, reintenta en otro. Si falla a
+    mitad de la respuesta, guarda lo recibido como incompleto y avisa.
+  - Contrasenas con scrypt, sesion en una cookie firmada (HMAC).
+  - Alan: nombre, prompt, temperatura y largo maximo en config/alan.json.
+    El navegador nunca los envia ni los puede cambiar.
+  - El chat no dice que nodo respondio (transparencia). Eso se ve en
+    /nodos.html y /consumo.html.
+
+DATOS (carpeta datos\, no se sube al repositorio)
+  usuarios.json                       usuarios con el hash de su contrasena
+  conversaciones\<usuario>\<id>.json  mensajes de cada conversacion
+  consultas.jsonl                     una linea por consulta: usuario, nodo,
+                                      tokens, tiempos y resultado (sin el texto)
+  nodos.json                          numero de cada nodo ("Nodo 1", "Nodo 2")
+  secreto.key                         clave con la que se firman las sesiones
+
+PROBAR SIN GPU
+  cd balanceador
+  node pruebas/probar-balanceador.js
+  Levanta un balanceador aparte (puerto 3999, datos en una carpeta temporal)
+  con nodos simulados y corre 33 pruebas. No toca al balanceador ni a los
+  nodos reales. Correrlas despues de cada cambio.
+
+  Para ensayar con mas nodos de los que hay, sumar nodos simulados al
+  balanceador real (cada uno en otra ventana):
+  node pruebas/nodo-simulado.js --id sim1 --puerto 18081 --tps 40 --paralelo 2
+
+CARPETAS
+  servidor.js               entrada y rutas HTTP
+  src/registro.js           lista de nodos por latidos, eventos
+  src/balanceo.js           peso, carga relativa, eleccion de nodo, cola
+  src/inferencia.js         consulta a llama-server en streaming y reintento
+  src/auth.js               usuarios, contrasenas y sesion
+  src/conversaciones.js     conversaciones guardadas por usuario
+  src/alan.js               arma el pedido con la personalidad de Alan
+  src/consultas.js          registro de consultas y resumen de consumo
+  src/metricas.js           muestras en el tiempo para los graficos
+  src/almacen.js            lectura y escritura atomica de archivos
+  src/config.js             lee cluster.json y config/balanceador.json
+  config/balanceador.json   tiempos de espera, tamano de la cola (explicados en src/config.js)
+  config/alan.json          personalidad de Alan
+  scripts/semilla.js        usuarios y conversaciones de ejemplo
+  publico/                  paginas, estilos.css (colores y medidas en variables) y js/
+  pruebas/                  nodo simulado y pruebas automaticas
+
+FALTA (ver docs/avance.md)
+  Herramientas de carga y de comparacion con la nube (evaluacion/).
+  Los graficos de hardware de /nodos.html se llenan cuando cada nodo corre el
+  agente 1.1.0 o posterior (git pull y volver a abrir iniciar-nodo.bat).
