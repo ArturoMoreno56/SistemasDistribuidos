@@ -38,6 +38,7 @@ function estado(req, res) {
       estrategia: balanceo.estrategiaActual(),
       maxCola: cfg.maxCola,
       modelo: cfg.modelo,
+      modelos: cfg.modelos.map((m) => ({ id: m.id, nombre: m.nombre, descripcion: m.descripcion, archivo: m.archivo })),
       llamaTag: cfg.llamaTag,
       contextoPorConsulta: cfg.contextoPorConsulta,
       expiracionNodoMs: cfg.expiracionNodoMs,
@@ -69,6 +70,7 @@ function estado(req, res) {
       urlAgente: n.info.urlAgente,
       versionAgente: n.info.version,
       modelo: n.info.modelo,
+      modeloId: n.info.modeloId,
       llamaTag: n.info.llamaTag,
       contextoPorConsulta: n.info.contextoPorConsulta,
       metricas: n.info.metricas,
@@ -85,10 +87,28 @@ function estado(req, res) {
   });
 }
 
+/*
+ * GET /api/modelos - modelos que se pueden elegir en el chat y cuantos nodos los atienden
+ * ahora (listos y sin penalizar), para que el usuario sepa si hay alguno disponible.
+ */
+function modelos(req, res) {
+  const disponibles = registro.disponibles();
+  res.json({
+    modelos: cfg.modelos.map((m, i) => {
+      const nodos = disponibles.filter((n) => n.info.modeloId === m.id);
+      return {
+        id: m.id, nombre: m.nombre, descripcion: m.descripcion, aviso: m.aviso, porDefecto: i === 0,
+        nodos: nodos.length,
+        slots: nodos.reduce((s, n) => s + n.info.paralelo, 0),
+      };
+    }),
+  });
+}
+
 // GET /api/consumo?desde=<ms> - tokens por usuario y por nodo, y ultimas consultas (0 = todo)
 function consumo(req, res) {
   const registrados = auth.listarUsuarios().map((u) => ({ usuario: u.usuario, nombre: u.nombre }));
   res.json({ ahora: Date.now(), ...consultas.resumir(positivo(req, 'desde'), registrados) });
 }
 
-module.exports = { estado, consumo };
+module.exports = { estado, consumo, modelos };

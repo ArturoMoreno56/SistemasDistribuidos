@@ -1,6 +1,7 @@
 'use strict';
 /*
- * POST /api/conversaciones/:id/mensajes  { texto, adjunto? } o { reintentar: true }
+ * POST /api/conversaciones/:id/mensajes  { texto, adjunto?, modelo? } o { reintentar: true, modelo? }
+ * "modelo" es el id de un modelo de cluster.json ("rapido", "avanzado"); sin el, el primero.
  * (RF-05, RF-06, RF-07, RF-25, RF-26)
  *
  * Recibe un mensaje del usuario y responde con la respuesta de Alan por SSE:
@@ -50,11 +51,24 @@ function prepararConsulta(sesion, conversacion, cuerpo) {
   conversaciones.agregarMensajeUsuario(conversacion, texto, adjunto);
 }
 
+// Modelo pedido por el navegador (id de cluster.json). Sin valor, el primero de la lista.
+function modeloPedido(valor) {
+  if (valor === undefined || valor === null || valor === '') return cfg.modelos[0];
+  const modelo = cfg.modelos.find((m) => m.id === valor);
+  if (!modelo) throw new ErrorHttp(400, 'modelo_invalido', 'Ese modelo no existe. Elija otro y vuelva a enviar el mensaje.');
+  return modelo;
+}
+
 // Error de una consulta que no llego a empezar -> respuesta HTTP
-function errorAntesDeEmpezar(codigo) {
+function errorAntesDeEmpezar(codigo, modelo) {
   const reintentar = { 'Retry-After': '5' };
   if (codigo === 'ocupado') return new ErrorHttp(503, codigo, 'Todos los nodos están ocupados. Espere unos segundos y reintente.', reintentar);
-  if (codigo === 'sin_nodos') return new ErrorHttp(503, codigo, 'No hay nodos disponibles en este momento. Reintente en unos segundos.', reintentar);
+  if (codigo === 'sin_nodos') {
+    if (modelo && modelo !== cfg.modelos[0]) {
+      return new ErrorHttp(503, codigo, `${modelo.nombre} no está disponible ahora: ningún equipo que lo atiende está encendido. Reintente más tarde o elija ${cfg.modelos[0].nombre}.`, reintentar);
+    }
+    return new ErrorHttp(503, codigo, 'No hay nodos disponibles en este momento. Reintente en unos segundos.', reintentar);
+  }
   if (codigo === 'consulta_invalida') return new ErrorHttp(400, codigo, 'El modelo no pudo procesar la consulta. Pruebe con un mensaje más corto o en una conversación nueva.');
   return new ErrorHttp(502, codigo, 'No se pudo obtener la respuesta. Reintente en unos segundos.');
 }
@@ -66,6 +80,7 @@ async function enviar(req, res) {
   if (respuestas.hay(sesion.usuario, id)) {
     throw new ErrorHttp(409, 'en_curso', 'Esta conversación todavía tiene una respuesta en curso. Espere a que termine o deténgala.');
   }
+  const modelo = modeloPedido(cuerpo.modelo);
   const conversacion = conversacionModel.leer(sesion.usuario, id);
   if (!conversacion) throw new ErrorHttp(404, 'no_encontrada', 'Esa conversación ya no existe.');
   prepararConsulta(sesion, conversacion, cuerpo);
@@ -76,11 +91,12 @@ async function enviar(req, res) {
     mensajes: alan.armarMensajes(sesion.nombre, conversacion.mensajes),
     maxTokens: alan.maxTokens,
     temperatura: alan.temperatura,
+    modelo: modelo.id,
   };
   let respuesta = '';
   let tokensRecibidos = 0;
   const evento = (datos) => res.write(`data: ${JSON.stringify(datos)}\n\n`);
-  const datosNodo = (nodo) => ({ nodo: nodo.id, numero: nodo.numero, gpu: nodo.info.gpu });
+  const datosNodo = (nodo) => ({ nodo: nodo.id, numero: nodo.numero, gpu: nodo.info.gpu, modelo: modelo.id });
   // La respuesta HTTP se abre con el primer token (o al final, si no hubo ninguno).
   const abrir = (nodo) => {
     if (res.headersSent) return;
@@ -99,6 +115,7 @@ async function enviar(req, res) {
     nodo: e && e.nodo ? e.nodo.id : null,
     numero: e && e.nodo ? e.nodo.numero : null,
     gpu: e && e.nodo ? e.nodo.info.gpu : null,
+    modelo: modelo.id,
     tokensEntrada: null,
     tokensSalida: tokensRecibidos || null,
     tokensPorSegundo: null,
@@ -132,7 +149,7 @@ async function enviar(req, res) {
     abrir(r.nodo);
     evento({ tipo: 'fin', ...datos, fecha: new Date().toISOString(), titulo: conversacion.titulo });
     res.end();
-    log(`Consulta OK | ${sesion.usuario} | nodo "${r.nodo.id}" | peso ${r.peso} | ${r.tokensEntrada} + ${r.tokensSalida} tokens | `
+    log(`Consulta OK | ${sesion.usuario} | ${modelo.id} | nodo "${r.nodo.id}" | peso ${r.peso} | ${r.tokensEntrada} + ${r.tokensSalida} tokens | `
       + `primer token ${r.msPrimerToken} ms | total ${r.msTotal} ms | ${r.tokensPorSegundo} t/s`
       + (r.intentos > 1 ? ` | ${r.intentos} intentos` : ''));
   } catch (e) {
@@ -161,7 +178,7 @@ async function enviar(req, res) {
     const codigo = e.codigo || (e.consultaInvalida ? 'consulta_invalida' : 'error_del_nodo');
     registrarFallo(codigo, e);
     log(`Consulta RECHAZADA | ${sesion.usuario} | ${codigo} | ${e.message}`);
-    throw errorAntesDeEmpezar(codigo);
+    throw errorAntesDeEmpezar(codigo, modelo);
   } finally {
     respuestas.terminar(sesion.usuario, id);
   }

@@ -11,7 +11,7 @@ const MAX_ULTIMAS = 50; // ultimas consultas que devuelve el consumo
 
 // Columnas de la tabla, en el orden de los campos que devuelve la API.
 const COLUMNAS = ['fecha', 'usuario', 'conversacion', 'nodo', 'numero', 'gpu', 'tokensEntrada', 'tokensSalida',
-  'tokensPorSegundo', 'msPrimerToken', 'msTotal', 'intentos', 'motivoFin', 'peso', 'resultado'];
+  'tokensPorSegundo', 'msPrimerToken', 'msTotal', 'intentos', 'motivoFin', 'peso', 'resultado', 'modelo'];
 const TIPO = {
   numero: entero, tokensEntrada: entero, tokensSalida: entero, tokensPorSegundo: real,
   msPrimerToken: entero, msTotal: entero, intentos: entero, peso: entero,

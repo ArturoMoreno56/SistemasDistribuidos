@@ -99,11 +99,16 @@ function sanear(l) {
   };
 }
 
+// Modelo de cluster.json que corresponde al archivo que anuncia el nodo (o undefined).
+const modeloDeArchivo = (archivo) => cfg.modelos.find((m) => m.archivo === archivo);
+
 // Devuelve el motivo por el que el nodo no puede entrar al cluster, o null si esta bien.
 function motivoRechazo(info) {
   if (!info.urlInferencia) return 'falta urlInferencia (el nodo no encontro su IP de Tailscale)';
   if (!Number.isInteger(info.paralelo) || info.paralelo < 1) return 'el campo "paralelo" no es valido';
-  if (info.modelo !== cfg.modelo) return `modelo distinto: tiene "${info.modelo}" y el cluster usa "${cfg.modelo}"`;
+  if (!modeloDeArchivo(info.modelo)) {
+    return `modelo distinto: tiene "${info.modelo}" y el cluster usa ${cfg.modelos.map((m) => `"${m.archivo}"`).join(' o ')}`;
+  }
   if (info.llamaTag !== cfg.llamaTag) return `version de llama.cpp distinta: tiene "${info.llamaTag}" y el cluster usa "${cfg.llamaTag}"`;
   if (info.contextoPorConsulta !== cfg.contextoPorConsulta) {
     return `contexto distinto: tiene ${info.contextoPorConsulta} y el cluster usa ${cfg.contextoPorConsulta}`;
@@ -127,6 +132,7 @@ function recibirLatido(cuerpo) {
     return { ok: false, estadoHttp: 409, error: motivo };
   }
   rechazados.delete(info.id);
+  info.modeloId = modeloDeArchivo(info.modelo).id; // que modelo atiende este nodo
 
   const nodo = nodos.get(info.id);
   if (!nodo) {
@@ -134,7 +140,7 @@ function recibirLatido(cuerpo) {
       id: info.id, numero: numeroDe(info.id), info, primerLatido: ahora, ultimoLatido: ahora,
       penalizadoHasta: 0, fallos: 0, ultimoError: null, atendidas: 0,
     });
-    anotar('alta', info.id, `Nodo NUEVO: "${info.id}" | ${info.gpu || 'GPU desconocida'} | ${info.paralelo} slots | `
+    anotar('alta', info.id, `Nodo NUEVO: "${info.id}" | ${info.gpu || 'GPU desconocida'} | ${modeloDeArchivo(info.modelo).nombre} | ${info.paralelo} slots | `
       + `${info.tokensPorSegundo || '?'} t/s | ${info.urlInferencia} | estado ${info.estado}`);
     avisar();
     return { ok: true };
@@ -145,7 +151,9 @@ function recibirLatido(cuerpo) {
   if (antes.estado !== info.estado) anotar('estado', info.id, `Nodo "${info.id}": ${antes.estado} -> ${info.estado}`);
   // El nodo aviso que estaba mal y ahora avisa que se recupero: la penalizacion ya no hace falta.
   if (antes.estado !== 'listo' && info.estado === 'listo') nodo.penalizadoHasta = 0;
-  if (antes.estado !== info.estado || antes.paralelo !== info.paralelo || antes.urlInferencia !== info.urlInferencia) avisar();
+  if (antes.modeloId !== info.modeloId) anotar('estado', info.id, `Nodo "${info.id}" cambió de modelo: ${modeloDeArchivo(antes.modelo).nombre} -> ${modeloDeArchivo(info.modelo).nombre}`);
+  if (antes.estado !== info.estado || antes.paralelo !== info.paralelo || antes.urlInferencia !== info.urlInferencia
+    || antes.modeloId !== info.modeloId) avisar();
   return { ok: true };
 }
 

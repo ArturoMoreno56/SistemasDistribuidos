@@ -41,7 +41,7 @@ async function iniciar() {
   await prepararBase();
   const servidor = crearApp().listen(cfg.puerto, '0.0.0.0', () => {
     log(`Balanceador de Alan v${VERSION} en http://localhost:${cfg.puerto}`);
-    log(`Se aceptan nodos con: ${cfg.modelo} | llama.cpp ${cfg.llamaTag} | contexto ${cfg.contextoPorConsulta}`);
+    log(`Se aceptan nodos con: ${cfg.modelos.map((m) => `${m.archivo} (${m.nombre})`).join(' o ')} | llama.cpp ${cfg.llamaTag} | contexto ${cfg.contextoPorConsulta}`);
     log('Esperando latidos de los nodos...');
   });
   servidor.on('error', (e) => {

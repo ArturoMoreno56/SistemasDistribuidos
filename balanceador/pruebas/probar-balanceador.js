@@ -38,7 +38,7 @@ function consultarDb(texto, ...parametros) {
   try { return db.prepare(texto).all(...parametros).map((f) => ({ ...f })); } finally { db.close(); }
 }
 const CAMPOS_CONSULTA = 'fecha, usuario, conversacion, nodo, numero, gpu, tokensEntrada, tokensSalida, tokensPorSegundo, '
-  + 'msPrimerToken, msTotal, intentos, motivoFin, peso, resultado';
+  + 'msPrimerToken, msTotal, intentos, motivoFin, peso, resultado, modelo';
 
 // Tiempos cortos para que las pruebas no tarden. La expiracion queda en los 10 s reales.
 const CONFIG_PRUEBA = {
@@ -107,6 +107,7 @@ async function crearConversacion(cookie) {
  *   tokens        cuantos tokens tiene que generar el nodo simulado (5 si falta)
  *   adjunto       documento adjunto { nombre, texto } (opcional)
  *   reintentar    true para pedir de nuevo la respuesta pendiente
+ *   modelo        id del modelo pedido ("rapido", "avanzado"; si falta, el por defecto)
  *   cookie, senal, alEvento
  */
 async function chat(opciones = {}) {
@@ -118,6 +119,7 @@ async function chat(opciones = {}) {
     cuerpo = { texto: (opciones.texto ?? 'hola') + (opciones.tokens ? ` tokens:${opciones.tokens}` : '') };
     if (opciones.adjunto !== undefined) cuerpo.adjunto = opciones.adjunto;
   }
+  if (opciones.modelo !== undefined) cuerpo.modelo = opciones.modelo;
   const r = await fetch(`${BASE}/api/conversaciones/${conversacion}/mensajes`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: cookie },
@@ -618,6 +620,53 @@ async function principal() {
         await otra;
       } finally {
         await ponerEstrategia('carga-relativa');
+      }
+    });
+
+    await prueba('varios modelos: cada consulta va solo a un nodo de su modelo, y sin ese modelo responde 503', async () => {
+      await reposo();
+      const cluster = require(require('path').resolve(__dirname, '..', '..', 'cluster.json'));
+      const avanzado = cluster.modelos.find((m) => m.id === 'avanzado');
+      const lista = async () => (await api('/api/modelos')).cuerpo.modelos;
+      // Sin nodos del modelo avanzado: figura con 0 nodos y la consulta se rechaza con un mensaje propio
+      let m = await lista();
+      assert.deepStrictEqual(m.map((x) => x.id), ['rapido', 'avanzado']);
+      assert.ok(m[0].porDefecto && m[0].nodos === 2, 'el rapido lo atienden simA y simB');
+      assert.strictEqual(m[1].nodos, 0);
+      assert.ok(m[1].aviso, 'el avanzado trae la aclaracion para el usuario');
+      const sin = await chat({ modelo: 'avanzado' });
+      assert.strictEqual(sin.estadoHttp, 503);
+      assert.strictEqual(sin.cuerpo.error, 'sin_nodos');
+      assert.match(sin.cuerpo.mensaje, /Alan avanzado no está disponible/);
+      const mala = await chat({ modelo: 'gigante' });
+      assert.strictEqual(mala.estadoHttp, 400);
+      assert.strictEqual(mala.cuerpo.error, 'modelo_invalido');
+
+      const G = await crear({ id: 'simG', puerto: 18087, tps: 300, paralelo: 2, modelo: avanzado.archivo });
+      try {
+        await esperar(async () => (await lista())[1].nodos === 1, 'simG aparece como nodo del modelo avanzado');
+        assert.strictEqual((await nodoEnEstado('simG')).modeloId, 'avanzado');
+        // El avanzado va siempre a simG, con las opciones propias del modelo (sin razonamiento)
+        const r = await chat({ modelo: 'avanzado' });
+        assert.strictEqual(r.fin.nodo, 'simG');
+        assert.strictEqual(r.fin.modelo, 'avanzado');
+        assert.deepStrictEqual(G.ultimoPedido.chat_template_kwargs, { enable_thinking: false });
+        assert.strictEqual(G.ultimoPedido.temperature, 0.7, 'la temperatura de Alan no se pisa');
+        // El rapido nunca va a simG, aunque sea el mas rapido y este libre
+        for (let i = 0; i < 3; i++) {
+          const x = await chat();
+          assert.notStrictEqual(x.fin.nodo, 'simG');
+          assert.strictEqual(x.fin.modelo, 'rapido');
+        }
+        assert.strictEqual(G.recibidas, 1);
+        // Queda en la conversacion y en Consumo
+        const conv = (await api(`/api/conversaciones/${r.conversacion}`)).cuerpo;
+        assert.strictEqual(conv.mensajes[conv.mensajes.length - 1].modelo, 'avanzado');
+        const fila = leerRegistro().filter((l) => l.conversacion === r.conversacion).pop();
+        assert.strictEqual(fila.modelo, 'avanzado');
+      } finally {
+        await G.cerrar();
+        await esperar(async () => !(await estado()).nodos.some((n) => n.id === 'simG'), 'simG sale de la lista', 15000);
       }
     });
 

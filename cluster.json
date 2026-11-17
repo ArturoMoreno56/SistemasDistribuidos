@@ -5,6 +5,33 @@
   "modeloRepo": "bartowski/Qwen2.5-7B-Instruct-GGUF",
   "modeloArchivo": "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
   "modeloSha256": "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423",
+  "_modelos": "Modelos que puede servir un nodo (uno por nodo; el instalador elige con --modelo <id>). El primero es el de siempre y coincide con modeloRepo/modeloArchivo/modeloSha256. opcionesConsulta se agrega a cada consulta a ese modelo.",
+  "modelos": [
+    {
+      "id": "rapido",
+      "nombre": "Alan rápido",
+      "descripcion": "Qwen2.5 7B",
+      "repo": "bartowski/Qwen2.5-7B-Instruct-GGUF",
+      "archivo": "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+      "sha256": "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423",
+      "tamanoMinimo": 4000000000,
+      "vramMinimaMB": 0,
+      "paraleloMaximo": 4
+    },
+    {
+      "id": "avanzado",
+      "nombre": "Alan avanzado",
+      "descripcion": "Qwen3 14B",
+      "aviso": "Alan avanzado razona y escribe mejor, pero responde más lento y lo atienden menos equipos: si están ocupados o apagados, la respuesta puede demorar o no estar disponible.",
+      "repo": "bartowski/Qwen_Qwen3-14B-GGUF",
+      "archivo": "Qwen_Qwen3-14B-Q4_K_M.gguf",
+      "sha256": "915913e22399475dbe6c968ac014d9f1fbe08975e489279aede9d5c7b2c98eb6",
+      "tamanoMinimo": 8500000000,
+      "vramMinimaMB": 15000,
+      "paraleloMaximo": 2,
+      "opcionesConsulta": { "chat_template_kwargs": { "enable_thinking": false }, "top_p": 0.8, "top_k": 20 }
+    }
+  ],
   "contextoPorConsulta": 8192,
   "puertoLlama": 8080,
   "puertoAgente": 8090,

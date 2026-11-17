@@ -59,6 +59,8 @@
     enviar: $('enviar'),
     detener: $('detener'),
     adjuntar: $('adjuntar'),
+    modelo: $('modelo'),
+    modeloNota: $('modelo-nota'),
     archivo: $('archivo'),
     adjunto: $('adjunto'),
     adjuntoNombre: $('adjunto-nombre'),
@@ -217,11 +219,60 @@
   // ---------- Mensajes ----------
   // Nota al pie de una respuesta. El chat no dice que nodo respondio ni a que velocidad
   // (transparencia, RNF-04): eso se ve en los modulos de nodos y de consumo.
+  // El modelo si se nota solo cuando no es el de siempre, para que el usuario sepa cual respondio.
   function metaDe(m) {
-    if (m.ejemplo) return 'Conversación de ejemplo';
-    if (m.incompleta) return 'Respuesta incompleta';
-    if (m.motivoFin === 'length') return 'La respuesta llegó al largo máximo';
-    return '';
+    const notas = [];
+    const modelo = m.modelo && m.modelo !== modeloPorDefecto() ? modelos.find((x) => x.id === m.modelo) : null;
+    if (modelo) notas.push(`Respondió ${modelo.nombre}`);
+    if (m.ejemplo) notas.push('Conversación de ejemplo');
+    else if (m.incompleta) notas.push('Respuesta incompleta');
+    else if (m.motivoFin === 'length') notas.push('La respuesta llegó al largo máximo');
+    return notas.join(' · ');
+  }
+
+  // ---------- Modelo que responde ----------
+  // La lista sale de GET /api/modelos (cluster.json "modelos"), con cuantos nodos atienden cada
+  // uno en este momento. La eleccion se recuerda en el navegador.
+  let modelos = [{ id: 'rapido', nombre: 'Alan rápido', porDefecto: true, nodos: 1, aviso: '' }];
+  const CLAVE_MODELO = 'alan-modelo';
+  const modeloPorDefecto = () => (modelos.find((m) => m.porDefecto) || modelos[0]).id;
+  function pintarModelos() {
+    const elegido = ui.modelo.value || leerModelo();
+    ui.modelo.replaceChildren(...modelos.map((m) => crear('option', {
+      value: m.id, texto: m.nodos > 0 ? m.nombre : `${m.nombre} (no disponible)`,
+    })));
+    ui.modelo.value = modelos.some((m) => m.id === elegido) ? elegido : modeloPorDefecto();
+    ui.modelo.closest('.con-pista').hidden = modelos.length < 2;
+    pintarNotaModelo();
+  }
+  function pintarNotaModelo() {
+    const m = modelos.find((x) => x.id === ui.modelo.value);
+    let nota = '';
+    if (m && m.nodos === 0) nota = `${m.nombre} no está disponible ahora: ningún equipo que lo atiende está encendido.`;
+    else if (m && !m.porDefecto) nota = m.aviso;
+    ui.modeloNota.textContent = nota;
+    ui.modeloNota.hidden = !nota;
+    ui.modeloNota.classList.toggle('no-disponible', Boolean(m && m.nodos === 0));
+  }
+  function leerModelo() { try { return localStorage.getItem(CLAVE_MODELO) || ''; } catch { return ''; } }
+  function elegirModelo(id) {
+    if (!modelos.some((m) => m.id === id)) return;
+    ui.modelo.value = id;
+    try { localStorage.setItem(CLAVE_MODELO, id); } catch { /* sin almacenamiento: dura hasta recargar */ }
+    pintarNotaModelo();
+  }
+  async function cargarModelos() {
+    try {
+      modelos = (await api('/api/modelos')).modelos;
+      pintarModelos();
+    } catch { /* se queda con la lista anterior; el balanceador valida igual */ }
+  }
+  ui.modelo.addEventListener('change', () => elegirModelo(ui.modelo.value));
+  ui.modelo.addEventListener('focus', cargarModelos);
+  // Al abrir una conversacion, el selector vuelve al modelo que respondio la ultima vez.
+  function modeloDeConversacion(c) {
+    const ultima = [...c.mensajes].reverse().find((m) => m.rol === 'asistente' && m.modelo);
+    if (ultima) elegirModelo(ultima.modelo);
   }
 
   function mensajeUsuario(m) {
@@ -486,6 +537,7 @@
       return;
     }
     const id = conversacion.id;
+    cuerpo = { ...cuerpo, modelo: ui.modelo.value || modeloPorDefecto() };
     const control = new AbortController();
     estado.generando = { id, control };
     conversacion.enCurso = false;
@@ -535,6 +587,7 @@
     try { resultado = await recibir(id, cuerpo, control.signal, alEvento); } catch (e) { resultado = { fallo: e }; }
     cancelAnimationFrame(cuadro);
     estado.generando = null;
+    cargarModelos(); // la disponibilidad puede haber cambiado (por ejemplo, si no habia nodos de ese modelo)
     vista.raiz.classList.remove('escribiendo');
     actualizarRedactor();
     if (eliminadas.has(id)) return; // la conversacion se elimino mientras Alan respondia
@@ -687,6 +740,7 @@
       const c = await api(`/api/conversaciones/${id}`);
       if (pedido !== estado.pedido) return;
       estado.actual = c;
+      modeloDeConversacion(c);
       pintarLista();
       pintarHilo();
       restaurarBorrador();
@@ -1183,6 +1237,9 @@
       return;
     }
     clearTimeout(relleno);
+    pintarModelos();
+    await cargarModelos();
+    setInterval(() => { if (!document.hidden) cargarModelos(); }, 30000);
     pintarLista();
     sincronizar();
   }

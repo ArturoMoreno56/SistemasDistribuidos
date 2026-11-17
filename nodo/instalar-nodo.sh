@@ -9,6 +9,8 @@
 #  Uso (desde Git Bash, en la carpeta nodo/ del repositorio):
 #       bash instalar-nodo.sh
 #       bash instalar-nodo.sh --sin-benchmark     (salta la medicion de velocidad)
+#       bash instalar-nodo.sh --modelo avanzado   (sirve otro modelo de cluster.json "modelos";
+#                                                  sin la opcion, el que ya tenia, o el primero)
 #       COORDINADOR=http://100.x.y.z:3000 bash instalar-nodo.sh   (otro coordinador)
 #       BACKEND=vulkan bash instalar-nodo.sh      (forzar Vulkan, plan B)
 #
@@ -33,11 +35,14 @@ NODE_MIN=18
 MODELO_TAM_MIN=4000000000          # bytes; menos que esto = descarga incompleta
 
 SIN_BENCH=0
-for arg in "$@"; do
-  case "$arg" in
+MODELO_ID=""
+while (( $# )); do
+  case "$1" in
     --sin-benchmark) SIN_BENCH=1 ;;
-    *) echo "Opcion desconocida: $arg"; exit 1 ;;
+    --modelo) MODELO_ID="${2:-}"; [[ -n "$MODELO_ID" ]] || { echo "Falta el id despues de --modelo"; exit 1; }; shift ;;
+    *) echo "Opcion desconocida: $1"; exit 1 ;;
   esac
+  shift
 done
 
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -117,7 +122,28 @@ CONTEXTO_POR_CONSULTA="${V[5]}"
 PUERTO_LLAMA="${V[6]}"
 PUERTO_AGENTE="${V[7]}"
 PUERTO_BALANCEADOR="${V[8]}"
-ok "cluster.json: llama.cpp $LLAMA_TAG, $MODELO_ARCHIVO, contexto $CONTEXTO_POR_CONSULTA"
+# Modelo que sirve este nodo (uno por nodo). Sin --modelo: el que ya tenia config.json, o el primero.
+VRAM_MODELO_MB=0
+PARALELO_MAX=4
+MODELO_NOMBRE_LINDO="$MODELO_ARCHIVO"
+ELEGIDO=$(node -e '
+  const fs = require("fs");
+  const [rutaCluster, rutaConfig, pedido] = process.argv.slice(1);
+  const c = JSON.parse(fs.readFileSync(rutaCluster, "utf8"));
+  const lista = Array.isArray(c.modelos) && c.modelos.length ? c.modelos : null;
+  if (!lista) process.exit(0); // cluster.json viejo: un solo modelo
+  let previo = ""; try { previo = JSON.parse(fs.readFileSync(rutaConfig, "utf8")).modeloNombre || ""; } catch {}
+  const m = pedido ? lista.find((x) => x.id === pedido) : (lista.find((x) => x.archivo === previo) || lista[0]);
+  if (!m) { console.error("   Modelo \"" + pedido + "\" desconocido. Opciones: " + lista.map((x) => x.id).join(", ")); process.exit(1); }
+  console.log([m.id, m.repo, m.archivo, m.sha256, m.tamanoMinimo || 0, m.vramMinimaMB || 0, m.paraleloMaximo || 4, m.nombre || m.id].join("\n"));
+' "$(cygpath -m "$CLUSTER")" "$(cygpath -m "$KIT_DIR/config.json")" "$MODELO_ID") || falla "No se pudo elegir el modelo (ver arriba)."
+if [[ -n "$ELEGIDO" ]]; then
+  mapfile -t M <<<"$ELEGIDO"
+  MODELO_ID="${M[0]}"; MODELO_REPO="${M[1]}"; MODELO_ARCHIVO="${M[2]}"; MODELO_SHA256="${M[3]}"
+  (( M[4] > 0 )) && MODELO_TAM_MIN=${M[4]}
+  VRAM_MODELO_MB=${M[5]}; PARALELO_MAX=${M[6]}; MODELO_NOMBRE_LINDO="${M[7]} ($MODELO_ARCHIVO)"
+fi
+ok "cluster.json: llama.cpp $LLAMA_TAG, $MODELO_NOMBRE_LINDO, contexto $CONTEXTO_POR_CONSULTA"
 
 # =====================================================================
 paso "2/9 Tailscale y red del grupo"
@@ -280,7 +306,10 @@ VRAM_MB=${LINEA%% *}
 DISPOSITIVO=${LINEA##* }
 GPU_NOMBRE=$(grep -E "^[[:space:]]*${DISPOSITIVO}:" <<<"$DISP" | head -n1 | sed -E 's/^[[:space:]]*[A-Za-z]+[0-9]+: (.*) \([0-9]+ MiB.*/\1/')
 (( VRAM_MB >= VRAM_MIN_MB )) || falla "$GPU_NOMBRE tiene $VRAM_MB MiB; se necesitan al menos $VRAM_MIN_MB."
+(( VRAM_MB >= VRAM_MODELO_MB )) || falla "$GPU_NOMBRE tiene $VRAM_MB MiB y $MODELO_NOMBRE_LINDO necesita $VRAM_MODELO_MB.
+           Instala este nodo con el modelo de siempre (sin --modelo, o --modelo rapido)."
 if (( VRAM_MB >= 11000 )); then PARALELO=4; else PARALELO=2; fi
+(( PARALELO > PARALELO_MAX )) && PARALELO=$PARALELO_MAX
 ok "$DISPOSITIVO = $GPU_NOMBRE ($VRAM_MB MiB) -> $PARALELO consultas en paralelo de $CONTEXTO_POR_CONSULTA tokens"
 
 # =====================================================================
@@ -294,7 +323,7 @@ if (( $(tam "$MODELO") < MODELO_TAM_MIN )); then
     echo "   Copiando el modelo ya descargado de $CACHE"
     cp "$CACHE" "$MODELO"
   else
-    echo "   Descargando el modelo (~4,7 GB). Si se corta, volve a ejecutar el script: continua donde quedo."
+    echo "   Descargando el modelo (~$(( MODELO_TAM_MIN / 1000000000 + 1 )) GB). Si se corta, volve a ejecutar el script: continua donde quedo."
     descargar "https://huggingface.co/$MODELO_REPO/resolve/main/$MODELO_ARCHIVO" "$MODELO"
   fi
 fi

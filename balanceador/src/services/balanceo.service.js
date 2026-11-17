@@ -66,9 +66,10 @@ function capacidad(nodo) { return nodo.info.tokensPorSegundo > 0 ? nodo.info.tok
 
 function cargaRelativa(nodo) { return pesoEnProceso(nodo.id) / capacidad(nodo); }
 
-// Devuelve { nodo } o { motivo: 'sin_nodos' | 'sin_slots' }.
-function elegir(peso, excluidos) {
-  const candidatos = registro.disponibles().filter((n) => !excluidos.has(n.id));
+// Devuelve { nodo } o { motivo: 'sin_nodos' | 'sin_slots' }. Solo cuentan los nodos que
+// sirven el modelo pedido (cada nodo sirve uno, ver cluster.json "modelos").
+function elegir(peso, excluidos, modelo) {
+  const candidatos = registro.disponibles().filter((n) => !excluidos.has(n.id) && n.info.modeloId === modelo);
   if (candidatos.length === 0) return { motivo: 'sin_nodos' };
   const libres = candidatos.filter((n) => activasDe(n.id) < n.info.paralelo).sort((a, b) => a.numero - b.numero);
   if (libres.length === 0) return { motivo: 'sin_slots' };
@@ -144,7 +145,7 @@ function soltar(espera) {
 function despacharCola() {
   for (let i = 0; i < cola.length;) {
     const espera = cola[i];
-    const r = elegir(espera.peso, espera.excluidos);
+    const r = elegir(espera.peso, espera.excluidos, espera.modelo);
     if (r.motivo === 'sin_slots') { i++; continue; }
     cola.splice(i, 1);
     soltar(espera);
@@ -157,17 +158,17 @@ registro.alCambiar(despacharCola);
 /*
  * Asigna un nodo a una consulta. Resuelve con { nodo, liberar } (hay que llamar a liberar()
  * al terminar) o rechaza con ErrorBalanceo: 'sin_nodos', 'ocupado' o 'cancelada'.
- * "excluidos" son los nodos donde esta consulta ya fallo.
+ * "excluidos" son los nodos donde esta consulta ya fallo; "modelo" es el id del modelo pedido.
  */
-function asignar(peso, excluidos, senal) {
+function asignar(peso, excluidos, senal, modelo = cfg.modelos[0].id) {
   return new Promise((resolver, rechazar) => {
     if (senal && senal.aborted) return rechazar(new ErrorBalanceo('cancelada', 'Consulta cancelada'));
-    const r = elegir(peso, excluidos);
+    const r = elegir(peso, excluidos, modelo);
     if (r.nodo) return resolver({ nodo: r.nodo, liberar: reservar(r.nodo, peso) });
     if (r.motivo === 'sin_nodos') return rechazar(new ErrorBalanceo('sin_nodos', 'No hay nodos disponibles'));
     if (cola.length >= cfg.maxCola) return rechazar(new ErrorBalanceo('ocupado', 'Todos los nodos estan ocupados y la cola esta llena'));
 
-    const espera = { peso, excluidos, senal, resolver, rechazar };
+    const espera = { peso, excluidos, senal, modelo, resolver, rechazar };
     espera.temporizador = setTimeout(
       () => quitarDeCola(espera, new ErrorBalanceo('ocupado', 'Se agoto el tiempo de espera en la cola')),
       cfg.esperaMaxColaMs,

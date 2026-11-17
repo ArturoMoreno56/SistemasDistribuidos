@@ -183,11 +183,20 @@
     medidor.relleno.style.width = `${Math.round(Math.max(0, Math.min(1, fraccion || 0)) * 100)}%`;
   }
 
+  // "Alan avanzado (Qwen3 14B)", segun la lista de modelos que informa /api/estado
+  function nombreModelo(n) {
+    const lista = datos.ultimo && datos.ultimo.balanceador.modelos;
+    const m = lista && lista.find((x) => x.id === n.modeloId);
+    if (!m) return n.modelo || null;
+    return m.descripcion ? `${m.nombre} (${m.descripcion})` : m.nombre;
+  }
+
   function actualizarTarjeta(t, n) {
     t.detalle.textContent = [
       gpuCorta(n.gpu),
       n.backend ? (BACKENDS[n.backend] || n.backend) : null,
       n.vramMB ? `${numero(n.vramMB / 1024, 0)} GB` : null,
+      nombreModelo(n), // que modelo sirve el nodo (cada nodo sirve uno)
     ].filter(Boolean).join(' · ');
 
     const clave = n.penalizado ? 'penalizado' : n.estado;

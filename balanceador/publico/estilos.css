@@ -614,6 +614,26 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .caja-mensaje textarea::placeholder { color: var(--tinta-tenue); opacity: 1; }
 .caja-pie { display: flex; align-items: center; justify-content: space-between; gap: var(--e2); }
 .caja-enviar .boton-icono { border-radius: 50%; }
+.caja-herramientas { display: flex; align-items: center; gap: var(--e1); min-width: 0; }
+/* Selector de modelo, junto a adjuntar: discreto, con el nombre del modelo a la vista */
+.selector-modelo {
+  min-height: var(--toque);
+  max-width: 100%;
+  padding: 0 var(--e2);
+  border: 1px solid transparent;
+  border-radius: var(--radio);
+  background: transparent;
+  color: var(--tinta-suave);
+  font: inherit;
+  font-size: var(--texto-secundario);
+  cursor: pointer;
+}
+.selector-modelo:hover { background: var(--superficie-hundida); color: var(--tinta); }
+.selector-modelo:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+.selector-modelo option { color: var(--tinta); background: var(--superficie-alta); }
+/* Aclaracion del modelo avanzado, debajo de la caja (solo cuando esta elegido) */
+.redactor-nota { padding-inline: var(--e2); color: var(--tinta-suave); font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
+.redactor-nota.no-disponible { color: var(--peligro); }
 .caja-mensaje.con-error { border-color: var(--peligro); }
 .redactor-columna > .campo-error { padding-inline: var(--e2); font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
 /* Etiquetas emergentes hacia arriba (el redactor esta al pie de la pantalla) y alineadas a la derecha */

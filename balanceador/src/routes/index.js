@@ -10,7 +10,8 @@
  *   POST   /api/conversaciones                 crea una conversacion vacia
  *   GET    /api/conversaciones/:id             mensajes de una conversacion
  *   DELETE /api/conversaciones/:id
- *   POST   /api/conversaciones/:id/mensajes    { texto, adjunto? } o { reintentar: true } -> Alan (SSE)
+ *   POST   /api/conversaciones/:id/mensajes    { texto, adjunto?, modelo? } o { reintentar: true } -> Alan (SSE)
+ *   GET    /api/modelos                        modelos que se pueden elegir y cuantos nodos los atienden
  *   GET    /api/estado                         nodos, cola, eventos, consultas y muestras (monitoreo)
  *   GET    /api/consumo?desde=<ms>             tokens por usuario y por nodo, y ultimas consultas
  *   GET    /api/balanceo/estrategia            estrategia de balanceo en uso y las posibles (RF-27)

@@ -12,6 +12,7 @@
  *   node pruebas/nodo-simulado.js --id sim1 --puerto 18081 --tps 60 --paralelo 2
  *   opcionales: --coordinador http://127.0.0.1:3000   --palabras 200   --gpu "Nombre de la GPU"
  *               --amd si   (sin temperatura ni potencia, como una GPU AMD en Windows)
+ *               --modelo avanzado   (id de cluster.json "modelos" o nombre de archivo)
  *
  * Las pruebas automaticas lo usan como modulo y le cambian "modo" para simular fallas:
  *   normal        responde bien
@@ -194,7 +195,7 @@ if (require.main === module) {
   const args = {};
   for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
   if (!args.id || !args.puerto) {
-    console.error('Uso: node nodo-simulado.js --id sim1 --puerto 18081 [--tps 60] [--paralelo 2] [--palabras 200] [--gpu "Nombre"] [--amd si] [--coordinador http://127.0.0.1:3000]');
+    console.error('Uso: node nodo-simulado.js --id sim1 --puerto 18081 [--tps 60] [--paralelo 2] [--palabras 200] [--gpu "Nombre"] [--amd si] [--modelo avanzado] [--coordinador http://127.0.0.1:3000]');
     process.exit(1);
   }
   crearNodoSimulado({
@@ -206,6 +207,7 @@ if (require.main === module) {
     gpu: args.gpu,
     amd: Boolean(args.amd),
     coordinador: args.coordinador,
+    modelo: args.modelo ? (cluster.modelos || []).find((m) => m.id === args.modelo)?.archivo || args.modelo : undefined,
   }).iniciar().then((n) => {
     console.log(`Nodo simulado "${n.id}" en el puerto ${n.puerto}: ${n.tps} t/s, ${n.paralelo} slots. Ctrl+C para apagar.`);
   }).catch((e) => { console.error(`No se pudo iniciar: ${e.message}`); process.exit(1); });

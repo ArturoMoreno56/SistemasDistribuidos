@@ -19,7 +19,10 @@ PRIMERA VEZ EN UN EQUIPO (sirve igual para el nodo 2, 3, 4...)
   Si algo falla, el instalador dice que falta. Arreglarlo y volver a hacer
   doble clic: no repite lo que ya hizo y continua las descargas cortadas.
 
-  Alternativa desde Git Bash:   bash instalar-nodo.sh [--sin-benchmark]
+  Alternativa desde Git Bash:   bash instalar-nodo.sh [--sin-benchmark] [--modelo avanzado]
+  --modelo elige que modelo de cluster.json "modelos" sirve este nodo (uno por nodo).
+  Sin la opcion: el que ya tenia, o "rapido". "avanzado" (Qwen3 14B, ~9 GB) necesita una
+  GPU de 15 GB o mas. Para volver al de siempre: bash instalar-nodo.sh --modelo rapido
 
 USAR EL NODO
   Iniciar:  doble clic en  nodo\iniciar-nodo.bat

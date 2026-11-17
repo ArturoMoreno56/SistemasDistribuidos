@@ -144,7 +144,7 @@ function consultarNodo(nodo, cuerpo, alTexto, senal) {
  * Atiende una consulta completa: elige nodo, espera en cola si hace falta y reintenta
  * en otro nodo si el elegido falla antes del primer token.
  *
- *   consulta: { mensajes, maxTokens, temperatura }
+ *   consulta: { mensajes, maxTokens, temperatura, modelo }   modelo = id de cluster.json "modelos"
  *   salida:   { alInicio(nodo), alTexto(trozo) }   alInicio se llama justo antes del primer texto
  *
  * Resuelve con el resumen de la consulta. Rechaza con ErrorBalanceo ('sin_nodos', 'ocupado',
@@ -153,7 +153,11 @@ function consultarNodo(nodo, cuerpo, alTexto, senal) {
 async function atender(consulta, salida, senal) {
   const inicio = Date.now();
   const peso = balanceo.pesoDe(consulta.mensajes, consulta.maxTokens);
+  const modelo = cfg.modelos.find((m) => m.id === consulta.modelo) || cfg.modelos[0];
   const cuerpo = {
+    // Lo propio del modelo (por ejemplo, apagar el razonamiento de Qwen3) va primero:
+    // lo de Alan (temperatura, max_tokens) no se puede pisar.
+    ...modelo.opcionesConsulta,
     messages: consulta.mensajes,
     stream: true,
     max_tokens: consulta.maxTokens,
@@ -165,7 +169,7 @@ async function atender(consulta, salida, senal) {
   for (let intento = 1; ; intento++) {
     let asignacion;
     try {
-      asignacion = await balanceo.asignar(peso, excluidos, senal);
+      asignacion = await balanceo.asignar(peso, excluidos, senal, modelo.id);
     } catch (e) {
       // Fallo en todos los nodos que habia: el motivo real es el ultimo error, no "sin nodos".
       if (e.codigo === 'sin_nodos' && excluidos.size > 0) e.message = 'Ningun nodo pudo atender la consulta';

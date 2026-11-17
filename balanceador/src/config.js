@@ -53,12 +53,24 @@ const pruebas = process.env.BALANCEADOR_CONFIG ? leer(process.env.BALANCEADOR_CO
 // Una ruta relativa en el .env se toma desde la carpeta del balanceador.
 const ruta = (valor, porDefecto) => path.resolve(DIR, valor && valor.trim() ? valor.trim() : porDefecto);
 
+// { id, nombre, descripcion, aviso, archivo, opcionesConsulta }; el primero es el modelo por defecto.
+function modelosDe(c) {
+  const lista = Array.isArray(c.modelos) && c.modelos.length ? c.modelos
+    : [{ id: 'rapido', nombre: 'Alan', archivo: c.modeloArchivo }];
+  return lista.map((m) => ({
+    id: m.id, nombre: m.nombre || m.id, descripcion: m.descripcion || '', aviso: m.aviso || '',
+    archivo: m.archivo, opcionesConsulta: m.opcionesConsulta || {},
+  }));
+}
+
 module.exports = {
   ...propio,
   ...pruebas,
   puerto: Number(process.env.PUERTO) || cluster.puertoBalanceador || 3000,
   // Lo que se le exige a cada nodo que se anuncia (RNF-13)
   modelo: cluster.modeloArchivo,
+  // Modelos que puede servir un nodo (uno por nodo). Sin lista, solo el de modeloArchivo.
+  modelos: modelosDe(cluster),
   llamaTag: cluster.llamaTag,
   contextoPorConsulta: cluster.contextoPorConsulta,
   alan: leer(path.join(DIR, 'config', 'alan.json')),

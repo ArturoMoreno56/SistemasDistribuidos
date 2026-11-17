@@ -2,6 +2,15 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 17/11/2026 (noche) - Segundo modelo: Alan avanzado (Qwen3 14B)
+
+- `cluster.json` tiene una lista `modelos`: `rapido` (Qwen2.5 7B, el de siempre) y `avanzado` (`bartowski/Qwen_Qwen3-14B-GGUF`, Q4_K_M, 9,0 GB, sha256 verificado). Cada nodo sirve uno: los dos juntos no entran en 16 GB.
+- Instalador: `--modelo <id>` (sin la opcion, el que ya tenia el nodo). Revisa la VRAM minima del modelo (15 GB) y limita los slots (2 para el 14B). Los campos viejos de `cluster.json` (`modeloArchivo`...) siguen, para los nodos que no actualicen.
+- Balanceador 0.6.0: acepta cualquier modelo de la lista, cada consulta va solo a un nodo de su modelo (las 3 estrategias), `GET /api/modelos`, modelo en la respuesta, en Consumo (columna nueva) y en las tarjetas de Nodos. Prueba automatica nueva (39).
+- Chat: selector de modelo junto a adjuntar y aclaracion debajo de la caja con el avanzado ("mas lento y menos equipos"); "(no disponible)" y aviso en rojo si no hay ningun nodo. Revisado en el navegador (claro, oscuro, 375 px).
+- Nodo 1 (pcarturomesa, 5060 Ti) pasado al 14B: llama-bench 45,1 t/s (el 7B daba 85,6), 12,2 GB de VRAM con 2 slots, 42 t/s cada una con 2 a la vez. Sin razonamiento visible ni caracteres chinos en las pruebas; resolvio bien una cuenta de horas que el 7B suele errar.
+- Descarga: una sola conexion a Hugging Face iba a 0,4 MB/s; en 8 partes en paralelo, 9 GB en unos 4 minutos.
+
 ## 17/11/2026 (noche) - Estrategias de balanceo intercambiables (RF-27)
 
 - Tres estrategias en `balanceo.service.js`: `carga-relativa` (la de siempre), `menos-conexiones` (menos consultas en curso, sin mirar la velocidad) y `round-robin` (por turno). Todas respetan slots, cola, reintento y penalizacion.
