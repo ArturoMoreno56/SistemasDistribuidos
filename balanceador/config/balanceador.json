@@ -1,4 +1,5 @@
 {
+  "estrategia": "carga-relativa",
   "expiracionNodoMs": 10000,
   "penalizacionMs": 10000,
   "maxCola": 20,

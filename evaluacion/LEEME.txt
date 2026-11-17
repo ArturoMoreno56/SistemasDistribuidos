@@ -19,6 +19,12 @@ CARGA (RF-35)
   node carga.js --solo-largas                  todas pesadas
   node carga.js --escalonado 500               un usuario nuevo cada 500 ms
   node carga.js --etiqueta 3-nodos             nombre de la corrida en los archivos
+  node carga.js --estrategia round-robin       con esa estrategia de balanceo (despues
+                                               deja la que estaba)
+  node carga.js --comparar --usuarios 12 --consultas 3
+                                               la misma carga con las 3 estrategias, una
+                                               tras otra, y una tabla comparativa (RF-27);
+                                               deja .json y .md en resultados/ (estrategias-*)
   node carga.js --help
 
   Muestra cada consulta (nodo, tokens, t/s, primer token) y un resumen: tokens/s del

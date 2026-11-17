@@ -36,14 +36,26 @@
       <p class="conexion" id="conexion" role="status"></p>
     </div>
 
-    <div class="filtros" role="radiogroup" aria-labelledby="rotulo-periodo">
-      <span class="rotulo" id="rotulo-periodo">Período</span>
-      <div class="segmentos">
-        <label><input type="radio" name="periodo" value="5" checked><span>5 minutos</span></label>
-        <label><input type="radio" name="periodo" value="15"><span>15 minutos</span></label>
-        <label><input type="radio" name="periodo" value="60"><span>60 minutos</span></label>
+    <div class="filtros-fila">
+      <div class="filtros" role="radiogroup" aria-labelledby="rotulo-periodo">
+        <span class="rotulo" id="rotulo-periodo">Período</span>
+        <div class="segmentos">
+          <label><input type="radio" name="periodo" value="5" checked><span>5 minutos</span></label>
+          <label><input type="radio" name="periodo" value="15"><span>15 minutos</span></label>
+          <label><input type="radio" name="periodo" value="60"><span>60 minutos</span></label>
+        </div>
+      </div>
+      <!-- Estrategia de balanceo (RF-27): cambia como se elige el nodo para las consultas nuevas -->
+      <div class="filtros" role="radiogroup" aria-labelledby="rotulo-estrategia" aria-describedby="estrategia-nota">
+        <span class="rotulo" id="rotulo-estrategia">Balanceo</span>
+        <div class="segmentos" id="estrategias">
+          <label><input type="radio" name="estrategia" value="carga-relativa" checked><span>Carga relativa</span></label>
+          <label><input type="radio" name="estrategia" value="menos-conexiones"><span>Menos conexiones</span></label>
+          <label><input type="radio" name="estrategia" value="round-robin"><span>Round-robin</span></label>
+        </div>
       </div>
     </div>
+    <p class="filtros-nota" id="estrategia-nota" role="status"></p>
 
     <section class="indicadores" aria-label="Resumen del clúster">
       <div class="indicador">

@@ -2,6 +2,14 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 17/11/2026 (noche) - Estrategias de balanceo intercambiables (RF-27)
+
+- Tres estrategias en `balanceo.service.js`: `carga-relativa` (la de siempre), `menos-conexiones` (menos consultas en curso, sin mirar la velocidad) y `round-robin` (por turno). Todas respetan slots, cola, reintento y penalizacion.
+- Se elige en `config/balanceador.json` y se cambia en marcha desde `/nodos` (selector "Balanceo", con la explicacion de cada una) o con `PUT /api/balanceo/estrategia`. El cambio queda en los eventos ("Todo el cluster"). `/api/estado` informa la estrategia. Balanceador 0.5.0.
+- `carga.js --estrategia <x>` y `--comparar` (la misma carga con las tres y una tabla final; guarda `estrategias-*.json` y `.md`).
+- Prueba automatica nueva (38): round-robin alterna simA/simB; con menos-conexiones la segunda consulta va al nodo lento aunque el rapido tenga lugar; con carga relativa va al rapido.
+- Probado con 3 nodos simulados a la velocidad de los reales (12 x 2): funciona de punta a punta; carga relativa no le mando ninguna consulta larga al nodo lento y round-robin le mando 2. El simulador no baja la velocidad con varias consultas a la vez, asi que las diferencias de tiempo solo se ven con el cluster real (pendiente).
+
 ## 17/11/2026 (noche) - Crear archivos desde el chat
 
 - Cada bloque de codigo tiene un boton para descargarlo como archivo (`calculadora.py`, `index.html`, ...) y cada respuesta uno para guardarla como documento: Word (.docx), PDF, Markdown o texto. Antes de descargar se abre una vista previa con el nombre (editable) y el formato.

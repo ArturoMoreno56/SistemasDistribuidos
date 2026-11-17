@@ -24,7 +24,13 @@
     sin_respuesta: ['critico', 'Sin respuesta'],
     caido: ['critico', 'Caído'],
   };
-  const EVENTOS = { alta: 'Alta', baja: 'Baja', estado: 'Cambio de estado', fallo: 'Fallo', rechazo: 'Rechazo' };
+  const EVENTOS = { alta: 'Alta', baja: 'Baja', estado: 'Cambio de estado', fallo: 'Fallo', rechazo: 'Rechazo', estrategia: 'Balanceo' };
+  // Que hace cada estrategia de balanceo (RF-27), debajo del selector
+  const ESTRATEGIAS = {
+    'carga-relativa': 'Cada consulta va al nodo que queda con menos trabajo en relación con su velocidad.',
+    'menos-conexiones': 'Cada consulta va al nodo con menos consultas en curso, sin mirar su velocidad.',
+    'round-robin': 'Las consultas van a un nodo tras otro, por turno, sin mirar carga ni velocidad.',
+  };
   const BACKENDS = { cuda: 'CUDA', vulkan: 'Vulkan' };
 
   // Un grafico por metrica: nunca dos escalas en el mismo. "campo" es el nombre del valor
@@ -116,6 +122,7 @@
     poner('i-activas', numero(suma(nodos, (n) => n.activas)));
     poner('i-activas-nota', `de ${plural(suma(nodos, (n) => n.paralelo), 'lugar', 'lugares')} en paralelo`);
 
+    pintarEstrategia(e.balanceador.estrategia);
     poner('i-cola', numero(e.balanceador.enCola));
     poner('i-cola-nota', `máximo ${numero(e.balanceador.maxCola)}; después se rechaza`);
 
@@ -516,7 +523,7 @@
     const filas = datos.eventos.map((ev) => crear('tr', null,
       crear('td', { texto: hora(ev.fecha, true) }),
       crear('td', { texto: EVENTOS[ev.tipo] || ev.tipo }),
-      crear('td', { texto: nombreNodo(ev.numero, ev.nodo) }),
+      crear('td', { texto: ev.nodo ? nombreNodo(ev.numero, ev.nodo) : 'Todo el clúster' }),
       crear('td', { clase: 'largo', texto: ev.texto })));
     if (filas.length === 0) {
       filas.push(crear('tr', null, crear('td', { colspan: '4' },
@@ -560,6 +567,37 @@
       marcarConexion(false);
     }
     if (!document.hidden) temporizador = setTimeout(actualizar, datos.muestreoMs);
+  }
+
+  // ---------- Estrategia de balanceo ----------
+  // Se cambia para todo el cluster (afecta a las consultas nuevas de todos los usuarios).
+  let cambiandoEstrategia = false;
+  let avisoEstrategia = '';
+  function pintarEstrategia(actual) {
+    if (!actual || cambiandoEstrategia) return;
+    const opcion = document.querySelector(`input[name="estrategia"][value="${actual}"]`);
+    if (opcion && !opcion.checked) opcion.checked = true;
+    $('estrategia-nota').textContent = avisoEstrategia || ESTRATEGIAS[actual] || '';
+  }
+
+  for (const opcion of document.querySelectorAll('input[name="estrategia"]')) {
+    opcion.addEventListener('change', async () => {
+      const anterior = datos.ultimo ? datos.ultimo.balanceador.estrategia : 'carga-relativa';
+      cambiandoEstrategia = true;
+      avisoEstrategia = '';
+      $('estrategia-nota').textContent = 'Cambiando la estrategia…';
+      try {
+        const r = await api('/api/balanceo/estrategia', { metodo: 'PUT', cuerpo: { estrategia: opcion.value } });
+        if (datos.ultimo) datos.ultimo.balanceador.estrategia = r.estrategia;
+        cambiandoEstrategia = false;
+        pintarEstrategia(r.estrategia);
+      } catch (e) {
+        cambiandoEstrategia = false;
+        avisoEstrategia = `No se pudo cambiar la estrategia: ${e.message}`;
+        pintarEstrategia(anterior);
+        setTimeout(() => { avisoEstrategia = ''; }, 6000);
+      }
+    });
   }
 
   // ---------- Inicio ----------

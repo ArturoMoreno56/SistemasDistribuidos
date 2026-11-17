@@ -332,6 +332,8 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 
 /* Selector de opciones excluyentes (el periodo de los graficos) */
 .filtros { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e3); }
+.filtros-fila { display: flex; flex-wrap: wrap; gap: var(--e4) var(--e8); }
+.filtros-nota { margin-top: calc(-1 * var(--e2)); color: var(--tinta-suave); font-size: var(--texto-secundario); }
 .segmentos {
   display: inline-flex;
   gap: var(--e1);
@@ -911,6 +913,11 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   .acceso-tarjeta { padding: var(--e6); }
   .dialogo-acciones .boton { flex: 1; }
   #archivo-formatos { flex-basis: 100%; }
+  /* Los selectores de Nodos ocupan el ancho y reparten sus opciones */
+  .filtros-fila .filtros { flex-basis: 100%; }
+  .filtros-fila .segmentos { display: flex; width: 100%; }
+  .filtros-fila .segmentos label { flex: 1 1 auto; }
+  .filtros-fila .segmentos span { flex: 1; justify-content: center; padding: 0 var(--e2); }
   .dialogo-archivo { padding: var(--e4); }
   .dialogo-archivo .dialogo-acciones { flex-direction: column-reverse; }
   .archivo-vista-hoja { padding: var(--e4); }

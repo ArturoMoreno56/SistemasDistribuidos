@@ -10,6 +10,8 @@
  *                                  ALAN_DB = ruta del archivo SQLite (ver .env.ejemplo).
  *   config/balanceador.json        lo propio del balanceador:
  *
+ *     estrategia            como se elige el nodo: carga-relativa (la normal), menos-conexiones
+ *                           o round-robin (RF-27, para comparar; se cambia en marcha desde Nodos)
  *     expiracionNodoMs      sin latido por este tiempo, el nodo sale de la lista (RNF-02: 10 s)
  *     penalizacionMs        un nodo que fallo no recibe consultas por este tiempo
  *     maxCola               consultas que pueden esperar un slot; con la cola llena se responde 503

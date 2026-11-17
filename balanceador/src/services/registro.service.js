@@ -209,4 +209,4 @@ function listarEventos(desde = 0) { return desde > 0 ? eventos.filter((e) => e.n
 // Revisa los vencimientos aunque nadie consulte, para que la baja quede en el log a tiempo.
 setInterval(purgar, 1000).unref();
 
-module.exports = { recibirLatido, disponibles, penalizar, anotarFallo, listar, listarRechazados, listarEventos, alCambiar };
+module.exports = { anotar, recibirLatido, disponibles, penalizar, anotarFallo, listar, listarRechazados, listarEventos, alCambiar };

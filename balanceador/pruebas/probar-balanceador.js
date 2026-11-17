@@ -581,6 +581,46 @@ async function principal() {
       await esperar(async () => (await nodoEnEstado('simA')).paralelo === 2, 'simA vuelve a 2 slots');
     });
 
+    await prueba('estrategias intercambiables: round-robin alterna y menos-conexiones no mira la velocidad (RF-27)', async () => {
+      await reposo();
+      const ponerEstrategia = (estrategia) => api('/api/balanceo/estrategia', { metodo: 'PUT', cuerpo: { estrategia } });
+      const leida = await api('/api/balanceo/estrategia');
+      assert.strictEqual(leida.cuerpo.estrategia, 'carga-relativa');
+      assert.deepStrictEqual(leida.cuerpo.estrategias.map((e) => e.id), ['carga-relativa', 'menos-conexiones', 'round-robin']);
+      const mala = await ponerEstrategia('al-azar');
+      assert.strictEqual(mala.estadoHttp, 400);
+      assert.strictEqual(mala.cuerpo.error, 'estrategia_invalida');
+      assert.strictEqual((await api('/api/balanceo/estrategia', { metodo: 'PUT', cuerpo: { estrategia: 'round-robin' }, cookie: '' })).estadoHttp, 401);
+      try {
+        // Round-robin: con los dos libres, uno y otro, aunque simB sea mas lento
+        assert.strictEqual((await ponerEstrategia('round-robin')).cuerpo.estrategia, 'round-robin');
+        const e = await estado();
+        assert.strictEqual(e.balanceador.estrategia, 'round-robin');
+        assert.ok(e.eventos.some((ev) => ev.tipo === 'estrategia' && /Round-robin/.test(ev.texto)), 'el cambio queda en los eventos');
+        const turnos = [];
+        for (let i = 0; i < 4; i++) turnos.push((await chat({ tokens: 5 })).fin.nodo);
+        assert.deepStrictEqual(turnos, ['simA', 'simB', 'simA', 'simB']);
+
+        // Menos conexiones: con simA ocupado con 1, la siguiente va a simB (0), aunque en simA
+        // quedaria con menos carga relativa ((800+800)/100 = 16 contra 800/40 = 20)
+        await ponerEstrategia('menos-conexiones');
+        const primera = chat({ tokens: 150 });
+        await esperar(async () => (await nodoEnEstado('simA')).activas === 1, 'la primera va a simA (empate, el de numero menor)');
+        const segunda = await chat({ tokens: 5 });
+        assert.strictEqual(segunda.fin.nodo, 'simB');
+        assert.strictEqual((await primera).fin.nodo, 'simA');
+
+        // Con carga relativa, la misma situacion va a simA (el mas rapido)
+        await ponerEstrategia('carga-relativa');
+        const otra = chat({ tokens: 150 });
+        await esperar(async () => (await nodoEnEstado('simA')).activas === 1, 'la primera va a simA');
+        assert.strictEqual((await chat({ tokens: 5 })).fin.nodo, 'simA');
+        await otra;
+      } finally {
+        await ponerEstrategia('carga-relativa');
+      }
+    });
+
     // ---------- Fallas ----------
     await prueba('reintento: error del nodo antes del primer token -> responde otro nodo (RF-25)', async () => {
       await reposo();

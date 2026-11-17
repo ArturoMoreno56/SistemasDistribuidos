@@ -10,12 +10,20 @@
  * la consulta nueva. Asi, entre dos nodos libres gana el mas rapido, y una consulta pesada
  * va al nodo con mas capacidad libre.
  *
+ * Estrategias intercambiables (RF-27), para compararlas con la herramienta de carga:
+ *   carga-relativa    la de arriba (la normal)
+ *   menos-conexiones  el nodo con menos consultas en curso, sin mirar su velocidad
+ *   round-robin       uno tras otro en orden de numero, sin mirar carga ni velocidad
+ * Todas respetan los slots: un nodo lleno se saltea. Se elige en config/balanceador.json
+ * ("estrategia") y se puede cambiar en marcha desde Nodos (PUT /api/balanceo/estrategia).
+ *
  * Si ningun nodo tiene slot libre, la consulta espera en una cola FIFO de tamano limitado.
  * Con la cola llena se rechaza (HTTP 503 "ocupado"): contrapresion.
  */
 
 const cfg = require('../config');
 const registro = require('./registro.service');
+const { log } = require('../utils/log');
 
 class ErrorBalanceo extends Error {
   constructor(codigo, mensaje) { super(mensaje); this.codigo = codigo; }
@@ -24,6 +32,18 @@ class ErrorBalanceo extends Error {
 const cargas = new Map(); // id del nodo -> Map(id de consulta -> peso)
 const cola = [];          // consultas esperando un slot, en orden de llegada
 let secuencia = 0;
+
+const ESTRATEGIAS = {
+  'carga-relativa': 'Carga relativa',
+  'menos-conexiones': 'Menos conexiones',
+  'round-robin': 'Round-robin',
+};
+let estrategia = cfg.estrategia || 'carga-relativa';
+if (!ESTRATEGIAS[estrategia]) {
+  log(`AVISO: estrategia "${estrategia}" desconocida en config/balanceador.json; se usa carga-relativa.`);
+  estrategia = 'carga-relativa';
+}
+let ultimoTurno = 0; // round-robin: numero del ultimo nodo elegido
 
 function estimarTokens(mensajes) {
   let caracteres = 0;
@@ -50,14 +70,46 @@ function cargaRelativa(nodo) { return pesoEnProceso(nodo.id) / capacidad(nodo); 
 function elegir(peso, excluidos) {
   const candidatos = registro.disponibles().filter((n) => !excluidos.has(n.id));
   if (candidatos.length === 0) return { motivo: 'sin_nodos' };
-  let mejor = null;
-  let menorCarga = Infinity;
-  for (const n of candidatos) {
-    if (activasDe(n.id) >= n.info.paralelo) continue;
-    const carga = (pesoEnProceso(n.id) + peso) / capacidad(n);
-    if (carga < menorCarga) { mejor = n; menorCarga = carga; }
-  }
-  return mejor ? { nodo: mejor } : { motivo: 'sin_slots' };
+  const libres = candidatos.filter((n) => activasDe(n.id) < n.info.paralelo).sort((a, b) => a.numero - b.numero);
+  if (libres.length === 0) return { motivo: 'sin_slots' };
+  return { nodo: ELEGIR[estrategia](libres, peso) };
+}
+
+// Cada estrategia recibe los nodos con slot libre (ordenados por numero) y devuelve uno.
+const ELEGIR = {
+  'carga-relativa'(libres, peso) {
+    let mejor = null;
+    let menorCarga = Infinity;
+    for (const n of libres) {
+      const carga = (pesoEnProceso(n.id) + peso) / capacidad(n);
+      if (carga < menorCarga) { mejor = n; menorCarga = carga; }
+    }
+    return mejor;
+  },
+  'menos-conexiones'(libres) {
+    let mejor = libres[0];
+    for (const n of libres) if (activasDe(n.id) < activasDe(mejor.id)) mejor = n;
+    return mejor;
+  },
+  'round-robin'(libres) {
+    const nodo = libres.find((n) => n.numero > ultimoTurno) || libres[0];
+    ultimoTurno = nodo.numero;
+    return nodo;
+  },
+};
+
+function estrategiaActual() { return estrategia; }
+
+// Cambia la estrategia en marcha. No se guarda: al reiniciar vuelve la del archivo.
+function cambiarEstrategia(nueva, quien) {
+  if (!ESTRATEGIAS[nueva]) throw new ErrorBalanceo('estrategia_invalida', 'Estrategia desconocida');
+  if (nueva === estrategia) return false;
+  const antes = estrategia;
+  estrategia = nueva;
+  ultimoTurno = 0;
+  registro.anotar('estrategia', null, `Estrategia de balanceo: ${ESTRATEGIAS[antes]} -> ${ESTRATEGIAS[nueva]}${quien ? ` (lo cambió ${quien})` : ''}`);
+  despacharCola();
+  return true;
 }
 
 // Ocupa un slot del nodo. Devuelve la funcion que lo libera (se puede llamar mas de una vez).
@@ -128,4 +180,4 @@ function asignar(peso, excluidos, senal) {
 
 function enCola() { return cola.length; }
 
-module.exports = { ErrorBalanceo, pesoDe, asignar, activasDe, pesoEnProceso, cargaRelativa, enCola };
+module.exports = { ErrorBalanceo, ESTRATEGIAS, estrategiaActual, cambiarEstrategia, pesoDe, asignar, activasDe, pesoEnProceso, cargaRelativa, enCola };

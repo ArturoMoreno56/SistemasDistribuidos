@@ -13,6 +13,8 @@
  *   POST   /api/conversaciones/:id/mensajes    { texto, adjunto? } o { reintentar: true } -> Alan (SSE)
  *   GET    /api/estado                         nodos, cola, eventos, consultas y muestras (monitoreo)
  *   GET    /api/consumo?desde=<ms>             tokens por usuario y por nodo, y ultimas consultas
+ *   GET    /api/balanceo/estrategia            estrategia de balanceo en uso y las posibles (RF-27)
+ *   PUT    /api/balanceo/estrategia            { estrategia } la cambia en marcha
  *
  * El orden importa: el latido va antes del control de origen y de sesion; despues, todo lo
  * que cambia datos tiene que venir de la propia web, y todo salvo login/logout pide sesion.
@@ -33,6 +35,7 @@ router.use('/', require('./sesion.routes'));
 router.use(requiereSesion);
 router.use('/conversaciones', require('./conversaciones.routes'));
 router.use('/', require('./monitoreo.routes'));
+router.use('/balanceo', require('./balanceo.routes'));
 router.use(apiNoEncontrada);
 
 module.exports = router;

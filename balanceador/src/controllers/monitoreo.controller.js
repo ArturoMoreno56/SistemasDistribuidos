@@ -35,6 +35,7 @@ function estado(req, res) {
       inicio,
       segundosActivo: Math.round((ahora - inicio) / 1000),
       enCola: balanceo.enCola(),
+      estrategia: balanceo.estrategiaActual(),
       maxCola: cfg.maxCola,
       modelo: cfg.modelo,
       llamaTag: cfg.llamaTag,

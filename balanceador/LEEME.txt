@@ -99,6 +99,19 @@ API
                                             -> respuesta de Alan por SSE
   GET    /api/estado                        nodos, cola, eventos y muestras
   GET    /api/consumo?desde=<ms>            consumo desde esa fecha (0 = todo)
+  GET    /api/balanceo/estrategia           estrategia de balanceo en uso y las posibles
+  PUT    /api/balanceo/estrategia           { estrategia } la cambia en marcha (ver ESTRATEGIAS)
+
+ESTRATEGIAS DE BALANCEO (RF-27)
+  carga-relativa    (la normal) el nodo que queda con menos trabajo en relacion con su
+                    velocidad: (pesos en proceso + peso nuevo) / tokens por segundo
+  menos-conexiones  el nodo con menos consultas en curso, sin mirar su velocidad
+  round-robin       un nodo tras otro, por numero, sin mirar carga ni velocidad
+  Las tres respetan los slots, la cola, el reintento y la penalizacion. La de arranque
+  sale de "estrategia" en config/balanceador.json; se cambia en marcha desde la pagina
+  Nodos (selector "Balanceo") o con PUT /api/balanceo/estrategia, y vuelve a la del
+  archivo al reiniciar. Cada cambio queda en los eventos de Nodos. Para compararlas:
+  node evaluacion/carga.js --comparar
 
 QUE HACE
   - Alta de un nodo con su primer latido; baja a los 10 s sin latidos.
@@ -156,16 +169,18 @@ CARPETAS (aplicacion Express por capas)
     conversaciones.routes.js  conversaciones y mensajes
     paginas.routes.js         las paginas: /, /login, /nodos, /consumo (y redirecciones de .html)
     monitoreo.routes.js       estado y consumo
+    balanceo.routes.js        estrategia de balanceo
   src/controllers/            leen el pedido, llaman a los servicios, arman la respuesta
     nodos.controller.js       latido
     sesion.controller.js      login (con freno a intentos fallidos), logout, sesion
     conversaciones.controller.js  listar, crear, leer, eliminar
     mensajes.controller.js    mensaje nuevo y respuesta de Alan por SSE
     monitoreo.controller.js   /api/estado y /api/consumo
+    balanceo.controller.js    leer y cambiar la estrategia de balanceo
     paginas.controller.js     entrega cada pagina con su politica de contenido
   src/services/               la logica, sin HTTP
     registro.service.js       lista de nodos por latidos, eventos, rechazos
-    balanceo.service.js       peso, carga relativa, eleccion de nodo, cola
+    balanceo.service.js       peso, carga relativa, estrategias, eleccion de nodo, cola
     inferencia.service.js     consulta a llama-server en streaming y reintento
     metricas.service.js       muestras en el tiempo para los graficos
     auth.service.js           contrasenas (scrypt) y cookie de sesion firmada

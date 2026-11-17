@@ -22,6 +22,11 @@
  *   node carga.js --escalonado 500              un usuario nuevo cada 500 ms (no todos juntos)
  *   node carga.js --etiqueta 3-nodos            nombre de la corrida en los archivos de salida
  *   node carga.js --conservar                   no borra las conversaciones de prueba al final
+ *   node carga.js --estrategia round-robin      corre con esa estrategia de balanceo y despues
+ *                                               deja la que estaba (RF-27)
+ *   node carga.js --comparar                    la misma carga con cada estrategia (carga-relativa,
+ *                                               menos-conexiones, round-robin) y una tabla final;
+ *                                               --pausa 5000 espera entre una y otra
  *
  * Cuentas: los usuarios simulados se reparten entre las cuentas de ALAN_CUENTAS
  * ("usuario:clave,usuario:clave"). Sin esa variable se usan las de scripts/semilla.js.
@@ -49,6 +54,9 @@ function argumentos(argv) {
     else if (k === '--solo-largas') a.soloLargas = true;
     else if (k === '--solo-cortas') a.soloCortas = true;
     else if (k === '--conservar') a.conservar = true;
+    else if (k === '--estrategia') a.estrategia = sig();
+    else if (k === '--comparar') a.comparar = true;
+    else if (k === '--pausa') a.pausa = entero(sig(), k, 0);
     else if (k === '-h' || k === '--help') { console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); }
     else fallar(`Opcion desconocida: ${k} (ver --help)`);
   }
@@ -192,6 +200,70 @@ function csv(filas) {
   return [cols.join(','), ...filas.map((f) => cols.map((c) => esc(f[c])).join(','))].join('\n') + '\n';
 }
 
+// ---------- Estrategia de balanceo (RF-27) ----------
+const ESTRATEGIAS = ['carga-relativa', 'menos-conexiones', 'round-robin'];
+
+async function ponerEstrategia(cookie, estrategia) {
+  const r = await pedir('PUT', '/api/balanceo/estrategia', { cookie, cuerpo: { estrategia } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) fallar(`No se pudo poner la estrategia "${estrategia}": HTTP ${r.status} ${j.mensaje || ''}. ¿El balanceador tiene la version 0.5.0 o posterior?`);
+  return j.estrategia;
+}
+
+// Una corrida completa: N usuarios x M consultas. Devuelve { resumen, filas, fallasUsuario }.
+async function correr(cookieMonitor) {
+  const filas = []; const conversaciones = []; const fallasUsuario = [];
+  const monitor = muestreador(cookieMonitor);
+  const t0 = performance.now();
+  const tareas = [];
+  for (let n = 1; n <= args.usuarios; n++) {
+    tareas.push(usuarioSimulado(n, filas, conversaciones).catch((e) => { fallasUsuario.push(`usuario ${n}: ${e.message}`); console.log(`  usuario ${String(n).padStart(2)} | NO PUDO EMPEZAR: ${e.message}`); }));
+    if (args.escalonado && n < args.usuarios) await new Promise((r) => setTimeout(r, args.escalonado));
+  }
+  await Promise.all(tareas);
+  const segundos = (performance.now() - t0) / 1000;
+  const muestreo = await monitor.detener();
+  if (!args.conservar) await Promise.all(conversaciones.map((c) => borrarConversacion(c.cookie, c.id)));
+  if (!filas.length) fallar(`Ninguna consulta llego a enviarse. ${fallasUsuario[0] || ''}`);
+  return { resumen: resumir(filas, segundos, muestreo), filas, fallasUsuario };
+}
+
+function guardarCorrida(etiqueta, estrategia, corrida) {
+  return guardar('carga', etiqueta, {
+    json: JSON.stringify({ fecha: new Date().toISOString(), url: URL_BASE, parametros: args, estrategia, fallasUsuario: corrida.fallasUsuario, resumen: corrida.resumen, consultas: corrida.filas }, null, 2),
+    csv: csv(corrida.filas),
+  });
+}
+
+// Tabla final de --comparar: una fila por estrategia.
+function compararEstrategias(resultados) {
+  const filas = resultados.map(({ estrategia, resumen: r }) => ({
+    estrategia,
+    ok: `${r.ok}/${r.consultas}`,
+    segundos: r.segundos,
+    tpsCluster: r.tokensPorSegundoCluster,
+    primerTokenP50: r.msPrimerToken.p50,
+    primerTokenP95: r.msPrimerToken.p95,
+    totalP95: r.sTotal.p95,
+    maxCola: r.maxEnCola,
+    reparto: r.nodos.map((n) => `${n.numero}:${n.porcentaje}%`).join(' '),
+    largas: r.nodos.map((n) => `${n.numero}:${n.largas}`).join(' '),
+  }));
+  const l = (t) => console.log(t);
+  l('\n=====================================================================');
+  l(` COMPARACION DE ESTRATEGIAS  ${args.usuarios} usuarios x ${args.consultas} consultas`);
+  l('=====================================================================');
+  l('   Estrategia         Bien    Duracion  t/s cluster  1er token p50  p95      Total p95  Cola  Reparto (nodo:%)        Largas por nodo');
+  for (const f of filas) {
+    l(`   ${f.estrategia.padEnd(18)} ${f.ok.padStart(6)} ${String(f.segundos + ' s').padStart(10)} ${String(f.tpsCluster).padStart(12)} ${String(f.primerTokenP50 + ' ms').padStart(14)} ${String(f.primerTokenP95 + ' ms').padStart(9)} ${String(f.totalP95 + ' s').padStart(10)} ${String(f.maxCola).padStart(5)}  ${f.reparto.padEnd(23)} ${f.largas}`);
+  }
+  l('=====================================================================');
+  const md = ['| Estrategia | Bien | Duración | t/s del clúster | Primer token p50 | Primer token p95 | Respuesta p95 | Cola máx. | Reparto (nodo: %) | Largas por nodo |',
+    '|---|---|---|---|---|---|---|---|---|---|',
+    ...filas.map((f) => `| ${f.estrategia} | ${f.ok} | ${f.segundos} s | ${f.tpsCluster} | ${f.primerTokenP50} ms | ${f.primerTokenP95} ms | ${f.totalP95} s | ${f.maxCola} | ${f.reparto} | ${f.largas} |`)].join('\n');
+  return { filas, md };
+}
+
 // ---------- Principal ----------
 (async () => {
   console.log(`Carga sobre ${URL_BASE}: ${args.usuarios} usuarios simulados x ${args.consultas} consultas` +
@@ -204,32 +276,46 @@ function csv(filas) {
   const listos = (estado.nodos || []).filter((n) => n.estado === 'listo');
   console.log(`Nodos listos: ${listos.length ? listos.map((n) => `${n.numero} (${n.gpu}, ${n.paralelo} slots, ${n.tokensPorSegundo} t/s)`).join(' | ') : 'ninguno'}`);
   if (!listos.length) console.log('AVISO: no hay nodos listos; las consultas van a fallar con sin_nodos.');
-  console.log('');
+  const original = estado.balanceador && estado.balanceador.estrategia;
 
-  const filas = []; const conversaciones = []; const fallasUsuario = [];
-  const monitor = muestreador(cookieMonitor);
-  const t0 = performance.now();
-  const tareas = [];
-  for (let n = 1; n <= args.usuarios; n++) {
-    tareas.push(usuarioSimulado(n, filas, conversaciones).catch((e) => { fallasUsuario.push(`usuario ${n}: ${e.message}`); console.log(`  usuario ${String(n).padStart(2)} | NO PUDO EMPEZAR: ${e.message}`); }));
-    if (args.escalonado && n < args.usuarios) await new Promise((r) => setTimeout(r, args.escalonado));
+  if (!args.comparar) {
+    let estrategia = original;
+    if (args.estrategia) estrategia = await ponerEstrategia(cookieMonitor, args.estrategia);
+    console.log(`Estrategia de balanceo: ${estrategia || 'carga-relativa (balanceador anterior a 0.5.0)'}\n`);
+    try {
+      const corrida = await correr(cookieMonitor);
+      imprimir(corrida.resumen);
+      console.log(` Guardado: ${guardarCorrida(args.etiqueta, estrategia, corrida)}.json y .csv`);
+    } finally {
+      if (args.estrategia && original && args.estrategia !== original) await ponerEstrategia(cookieMonitor, original);
+    }
+    if (!args.conservar) console.log(' Conversaciones de prueba borradas (las consultas siguen en Consumo).');
+    return;
   }
-  await Promise.all(tareas);
-  const segundos = (performance.now() - t0) / 1000;
-  const muestreo = await monitor.detener();
 
-  if (!args.conservar) {
-    await Promise.all(conversaciones.map((c) => borrarConversacion(c.cookie, c.id)));
+  // --comparar: la misma carga con cada estrategia, una despues de la otra
+  if (!original) fallar('El balanceador no informa estrategia: --comparar necesita la version 0.5.0 o posterior.');
+  const resultados = [];
+  try {
+    for (const estrategia of ESTRATEGIAS) {
+      await ponerEstrategia(cookieMonitor, estrategia);
+      console.log(`\n----- Estrategia: ${estrategia} -----`);
+      const corrida = await correr(cookieMonitor);
+      imprimir(corrida.resumen);
+      const etiqueta = [args.etiqueta, estrategia].filter(Boolean).join('-');
+      console.log(` Guardado: ${guardarCorrida(etiqueta, estrategia, corrida)}.json y .csv`);
+      resultados.push({ estrategia, resumen: corrida.resumen });
+      if (args.pausa) await new Promise((r) => setTimeout(r, args.pausa));
+    }
+  } finally {
+    await ponerEstrategia(cookieMonitor, original);
+    console.log(`\n Estrategia restaurada: ${original}`);
   }
-
-  if (!filas.length) fallar(`Ninguna consulta llego a enviarse. ${fallasUsuario[0] || ''}`);
-  const resumen = resumir(filas, segundos, muestreo);
-  imprimir(resumen);
-
-  const base = guardar('carga', args.etiqueta, {
-    json: JSON.stringify({ fecha: new Date().toISOString(), url: URL_BASE, parametros: args, fallasUsuario, resumen, consultas: filas }, null, 2),
-    csv: csv(filas),
+  const { filas, md } = compararEstrategias(resultados);
+  const base = guardar('estrategias', args.etiqueta, {
+    json: JSON.stringify({ fecha: new Date().toISOString(), url: URL_BASE, parametros: args, nodos: listos.map((n) => ({ numero: n.numero, gpu: n.gpu, tokensPorSegundo: n.tokensPorSegundo, paralelo: n.paralelo })), comparacion: filas }, null, 2),
+    md: `# Comparación de estrategias de balanceo\n\n${new Date().toLocaleString('es-PY')} · ${args.usuarios} usuarios x ${args.consultas} consultas · ${URL_BASE}\n\nNodos: ${listos.map((n) => `${n.numero} ${n.gpu} (${n.tokensPorSegundo} t/s, ${n.paralelo} slots)`).join(' · ')}\n\n${md}\n`,
   });
-  console.log(` Guardado: ${base}.json y .csv`);
+  console.log(` Guardado: ${base}.json y .md`);
   if (!args.conservar) console.log(' Conversaciones de prueba borradas (las consultas siguen en Consumo).');
 })().catch((e) => fallar(e.stack || e.message));
