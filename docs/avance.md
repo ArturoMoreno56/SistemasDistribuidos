@@ -8,7 +8,12 @@ Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesio
 - Se elige en `config/balanceador.json` y se cambia en marcha desde `/nodos` (selector "Balanceo", con la explicacion de cada una) o con `PUT /api/balanceo/estrategia`. El cambio queda en los eventos ("Todo el cluster"). `/api/estado` informa la estrategia. Balanceador 0.5.0.
 - `carga.js --estrategia <x>` y `--comparar` (la misma carga con las tres y una tabla final; guarda `estrategias-*.json` y `.md`).
 - Prueba automatica nueva (38): round-robin alterna simA/simB; con menos-conexiones la segunda consulta va al nodo lento aunque el rapido tenga lugar; con carga relativa va al rapido.
-- Probado con 3 nodos simulados a la velocidad de los reales (12 x 2): funciona de punta a punta; carga relativa no le mando ninguna consulta larga al nodo lento y round-robin le mando 2. El simulador no baja la velocidad con varias consultas a la vez, asi que las diferencias de tiempo solo se ven con el cluster real (pendiente).
+- Probado con 3 nodos simulados a la velocidad de los reales (12 x 2): funciona de punta a punta; carga relativa no le mando ninguna consulta larga al nodo lento y round-robin le mando 2. El simulador no baja la velocidad con varias consultas a la vez, asi que las diferencias de tiempo solo se ven con el cluster real.
+- Publicado en el servidor (0.5.0) y medido con el cluster real, 2 nodos (5060 Ti y RX 9060 XT; el 3 no estaba), 12 usuarios x 3 consultas por estrategia, 36/36 bien en las tres (`resultados/estrategias-2026-11-17-18-00-44-2-nodos.md`):
+  - carga-relativa: 58 s, 215,5 t/s del cluster, primer token p95 9,0 s, respuesta p95 29,7 s, reparto 75/25 %.
+  - menos-conexiones: 59,4 s, 192,9 t/s, primer token p95 12,4 s, respuesta p95 30,8 s, reparto 78/22 %.
+  - round-robin: 65,3 s, 183,6 t/s, primer token p95 10,7 s, respuesta p95 37,4 s, reparto 69/31 %.
+  - Carga relativa saca el mayor rendimiento total y la cola de respuestas mas corta; round-robin, al mandarle mas consultas al nodo lento, es la mas lenta. Una sola corrida por estrategia: falta repetirla con los 3 nodos.
 
 ## 17/11/2026 (noche) - Crear archivos desde el chat
 

@@ -1,0 +1,68 @@
+{
+  "fecha": "2026-11-17T18:00:44.636Z",
+  "url": "http://100.81.231.29:3000",
+  "parametros": {
+    "usuarios": 12,
+    "consultas": 3,
+    "escalonado": 0,
+    "url": null,
+    "soloLargas": false,
+    "soloCortas": false,
+    "conservar": false,
+    "etiqueta": "2-nodos",
+    "comparar": true,
+    "pausa": 5000
+  },
+  "nodos": [
+    {
+      "numero": 1,
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "tokensPorSegundo": 85.6,
+      "paralelo": 4
+    },
+    {
+      "numero": 2,
+      "gpu": "AMD Radeon RX 9060 XT",
+      "tokensPorSegundo": 38.4,
+      "paralelo": 4
+    }
+  ],
+  "comparacion": [
+    {
+      "estrategia": "carga-relativa",
+      "ok": "36/36",
+      "segundos": 58,
+      "tpsCluster": 215.5,
+      "primerTokenP50": 6151,
+      "primerTokenP95": 8997,
+      "totalP95": 29.7,
+      "maxCola": 4,
+      "reparto": "1:75% 2:25%",
+      "largas": "1:4 2:5"
+    },
+    {
+      "estrategia": "menos-conexiones",
+      "ok": "36/36",
+      "segundos": 59.4,
+      "tpsCluster": 192.9,
+      "primerTokenP50": 5020,
+      "primerTokenP95": 12402,
+      "totalP95": 30.8,
+      "maxCola": 4,
+      "reparto": "1:77.8% 2:22.2%",
+      "largas": "1:7 2:2"
+    },
+    {
+      "estrategia": "round-robin",
+      "ok": "36/36",
+      "segundos": 65.3,
+      "tpsCluster": 183.6,
+      "primerTokenP50": 6017,
+      "primerTokenP95": 10689,
+      "totalP95": 37.4,
+      "maxCola": 4,
+      "reparto": "1:69.4% 2:30.6%",
+      "largas": "1:4 2:5"
+    }
+  ]
+}
