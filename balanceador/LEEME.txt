@@ -64,14 +64,15 @@ USUARIOS DE PRUEBA
   "node scripts/semilla.js --reiniciar" (borra usuarios y conversaciones,
   conserva el registro de consultas).
 
-PAGINAS (todas piden sesion, salvo el login)
-  /login.html     iniciar sesion
+PAGINAS (todas piden sesion, salvo el login; rutas sin .html, en src/routes/paginas.routes.js;
+        las direcciones viejas con .html redirigen a las nuevas)
+  /login          iniciar sesion
   /               chat con Alan: conversaciones a la izquierda (el boton con el
                   icono del panel las oculta o las muestra), respuesta en
                   streaming, detener, generar de nuevo, eliminar
-  /nodos.html     monitoreo en vivo: tarjeta por nodo, graficos en el tiempo,
+  /nodos          monitoreo en vivo: tarjeta por nodo, graficos en el tiempo,
                   resumen del periodo, eventos (altas, bajas, fallos)
-  /consumo.html   tokens por usuario y por nodo, que nodos atendieron a cada
+  /consumo        tokens por usuario y por nodo, que nodos atendieron a cada
                   usuario y las ultimas 50 consultas
 
 API
@@ -101,7 +102,7 @@ QUE HACE
   - Alan: nombre, prompt, temperatura y largo maximo en config/alan.json.
     El navegador nunca los envia ni los puede cambiar.
   - El chat no dice que nodo respondio (transparencia). Eso se ve en
-    /nodos.html y /consumo.html.
+    /nodos y /consumo.
 
 DATOS (base SQLite, solo en el equipo del balanceador)
   Ruta: ALAN_DB en balanceador\.env (no se sube al repositorio; modelo en
@@ -142,6 +143,7 @@ CARPETAS (aplicacion Express por capas)
     nodos.routes.js           POST /api/nodos/latido
     sesion.routes.js          login, logout, sesion
     conversaciones.routes.js  conversaciones y mensajes
+    paginas.routes.js         las paginas: /, /login, /nodos, /consumo (y redirecciones de .html)
     monitoreo.routes.js       estado y consumo
   src/controllers/            leen el pedido, llaman a los servicios, arman la respuesta
     nodos.controller.js       latido
@@ -149,6 +151,7 @@ CARPETAS (aplicacion Express por capas)
     conversaciones.controller.js  listar, crear, leer, eliminar
     mensajes.controller.js    mensaje nuevo y respuesta de Alan por SSE
     monitoreo.controller.js   /api/estado y /api/consumo
+    paginas.controller.js     entrega cada pagina con su politica de contenido
   src/services/               la logica, sin HTTP
     registro.service.js       lista de nodos por latidos, eventos, rechazos
     balanceo.service.js       peso, carga relativa, eleccion de nodo, cola
@@ -163,7 +166,7 @@ CARPETAS (aplicacion Express por capas)
     usuario.model.js  conversacion.model.js  consulta.model.js  nodo.model.js  ajustes.model.js
   src/db/conexion.js          conexion SQLite, esquema y migraciones
   src/middlewares/            seguridad (cabeceras y CSP), sesion, origen, json,
-                              estaticos (publico/ con sesion) y errores
+                              estaticos (archivos de publico/ con sesion) y errores
   src/utils/                  log y ErrorHttp
   src/config.js               lee cluster.json, config/balanceador.json y .env
   config/balanceador.json     tiempos de espera, tamano de la cola (explicados en src/config.js)
@@ -178,5 +181,5 @@ CARPETAS (aplicacion Express por capas)
   es un grupo nuevo, montarlo en src/routes/index.js). El SQL va en src/models/.
 
 FALTA (ver docs/avance.md)
-  Los graficos de hardware de /nodos.html se llenan cuando cada nodo corre el
+  Los graficos de hardware de /nodos se llenan cuando cada nodo corre el
   agente 1.1.0 o posterior (git pull y volver a abrir iniciar-nodo.bat).

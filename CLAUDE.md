@@ -81,6 +81,7 @@ Aplicacion **Express 5** (unica dependencia, version fija en `package-lock.json`
 - `scripts/migrar-json.js`: importa los datos de la version anterior (JSON en `balanceador/datos/`). Lo corre solo el balanceador si la base no tiene usuarios; no importa dos veces.
 - `scripts/semilla.js`: crea en el primer arranque los usuarios `arturo`, `ariel` y `guillermo` (clave = usuario + `123`) con conversaciones de ejemplo.
 - `config/balanceador.json`: tiempos de espera y tamano de la cola (cada clave explicada en `src/config.js`).
+- Paginas por ruta, sin `.html` en la direccion: `/` (chat), `/login`, `/nodos`, `/consumo` (`src/routes/paginas.routes.js`; las direcciones viejas con `.html` redirigen con 301).
 - `publico/`: `login.html`, `index.html` (chat), `nodos.html` (monitoreo), `consumo.html`, `estilos.css` (toda la estetica en variables, tema claro y oscuro) y `js/` (`comun.js`, `login.js`, `chat.js`, `nodos.js`, `consumo.js`). Perfil de diseno y decisiones de interfaz en `.ux-profile.md`: **leerlo antes de tocar la web**.
 - Documentos adjuntos en el chat (PDF, .docx, texto): el navegador saca el texto (`publico/js/documentos.js`; pdf.js 4.10.38 copiado en `publico/vendor/pdfjs/`, porque la politica de contenido no deja cargarlo de un CDN) y lo envia como `adjunto: { nombre, texto }`. El balanceador valida el largo (`maxCaracteresAdjunto`, 20000) y que entre en el contexto (`src/services/conversaciones.service.js`), lo guarda en `datos` y lo conserva en el historial (`src/services/alan.service.js`). Los nodos no cambian. Detalle en `balanceador/LEEME.txt`.
 - `pruebas/nodo-simulado.js` y `pruebas/probar-balanceador.js`: 37 pruebas automaticas con nodos simulados (`node pruebas/probar-balanceador.js`, usa el puerto 3999 y una base temporal; definen `ALAN_DB`, que gana sobre el `.env`, asi nunca tocan la base real). **Correrlas despues de cada cambio en el balanceador.**
@@ -101,7 +102,7 @@ Sin dependencias (Node 18+). Detalle y comandos en `evaluacion/LEEME.txt`.
 - Probado con nodos simulados, con una nube simulada y contra el cluster real (nodo 1). Falta: elegir el modelo de la nube y correr las mediciones con 1, 2 y 3 nodos.
 
 ### Pendiente en el balanceador
-Los graficos de hardware de `nodos.html` se llenan con nodos que corren el agente 1.1.0 o posterior; con un agente anterior quedan vacios.
+Los graficos de hardware de `/nodos` se llenan con nodos que corren el agente 1.1.0 o posterior; con un agente anterior quedan vacios.
 
 ## 5. Contrato nodo <-> balanceador
 

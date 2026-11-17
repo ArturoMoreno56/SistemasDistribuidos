@@ -9,6 +9,7 @@ Pedido de Arturo: el balanceador era un solo `servidor.js` de 500 lineas con tod
 - Los servicios ya no tienen SQL: lo usan a traves de los modelos.
 - **Mismo comportamiento:** las 37 pruebas pasan sin cambiarlas (codigos, cabeceras, CSP, redirecciones al login, 404 al intentar salir de `publico/`, 405). Tambien las pruebas en el navegador (chat, adjuntos, PDF, codigo, arrastrar, telefono).
 - **Dependencia nueva:** Express (unica; 0 vulnerabilidades). `iniciar-balanceador.sh` y `.bat` corren `npm ci` la primera vez. En el servidor, despues de un `git pull` que cambie `package-lock.json`: `npm ci --omit=dev` y reiniciar el servicio.
+- **Rutas sin `.html`:** las paginas son `/`, `/login`, `/nodos` y `/consumo` (`routes/paginas.routes.js` + `controllers/paginas.controller.js`). Las direcciones viejas con `.html` redirigen con 301 (conserva la consulta). Los archivos de `publico/` siguen saliendo por `express.static`, pero ningun `.html` directo. Probado: 37 de 37 (la prueba de paginas ahora tambien revisa las redirecciones) y navegando en Edge: login, menu, direccion vieja y cerrar sesion, sin errores.
 - `trust proxy` en loopback: detras de Caddy el freno de intentos de login usa la IP del navegador. Por el tunel de playit todas las conexiones llegan desde el mismo agente, asi que ahi sigue contando a todos juntos.
 - Nueva seccion "Deseados (no obligatorios)" en CLAUDE.md (temperatura y potencia de AMD, etapa B, mas formatos de adjunto, colores de sintaxis).
 

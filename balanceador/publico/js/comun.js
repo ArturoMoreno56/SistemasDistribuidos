@@ -39,7 +39,7 @@ window.Alan = (() => {
     }
   }
 
-  function irAlLogin() { location.replace('/login.html'); }
+  function irAlLogin() { location.replace('/login'); }
 
   // Convierte una respuesta con error en un ErrorApi. Sin sesion, lleva al login.
   async function errorDe(respuesta) {

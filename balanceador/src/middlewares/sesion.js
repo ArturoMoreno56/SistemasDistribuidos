@@ -7,8 +7,8 @@
 const auth = require('../services/auth.service');
 const { ErrorHttp } = require('../utils/errores');
 
-// Lo unico de publico/ que se entrega sin sesion: la pagina de login y lo que ella usa.
-const PAGINAS_SIN_SESION = new Set(['/login.html', '/estilos.css', '/favicon.svg', '/js/login.js']);
+// Lo unico de la web que se entrega sin sesion: la pagina de login y lo que ella usa.
+const PAGINAS_SIN_SESION = new Set(['/login', '/estilos.css', '/favicon.svg', '/js/login.js']);
 
 // API: sin sesion valida, 401. Con sesion, queda en req.sesion ({ usuario, nombre }).
 function requiereSesion(req, res, next) {
@@ -20,8 +20,8 @@ function requiereSesion(req, res, next) {
 // Paginas: sin sesion se va al login; con sesion, el login lleva al chat.
 function paginas(req, res, next) {
   const sesion = auth.sesionDe(req);
-  if (sesion && req.path === '/login.html') return res.redirect(302, '/');
-  if (!sesion && !PAGINAS_SIN_SESION.has(req.path)) return res.redirect(302, '/login.html');
+  if (sesion && req.path === '/login') return res.redirect(302, '/');
+  if (!sesion && !PAGINAS_SIN_SESION.has(req.path)) return res.redirect(302, '/login');
   next();
 }
 

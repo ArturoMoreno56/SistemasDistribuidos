@@ -1,14 +1,14 @@
 'use strict';
 /*
- * Paginas de la web (carpeta publico/): login, chat, monitoreo y consumo.
- * Solo GET; nada fuera de publico/; las paginas con la politica de contenido (sin scripts ni
- * estilos en linea) y sin guardar en cache, para que cada actualizacion se vea enseguida.
+ * Archivos de la web (carpeta publico/): estilos, scripts, iconos y bibliotecas.
+ * Las paginas no se entregan desde aca sino por sus rutas (routes/paginas.routes.js), asi
+ * en la barra de direcciones no aparece ".html".
+ * Solo GET; nada fuera de publico/; sin guardar en cache, para que cada actualizacion se vea
+ * enseguida (el navegador igual revalida con ETag y no baja de nuevo lo que no cambio).
  */
 
-const path = require('path');
 const express = require('express');
 const cfg = require('../config');
-const { CSP } = require('./seguridad');
 const { ErrorHttp } = require('../utils/errores');
 const { paginaNoEncontrada } = require('./errores');
 
@@ -25,15 +25,18 @@ function sinSalirDePublico(req, res, next) {
   next();
 }
 
+// Un .html que no es una pagina conocida (las conocidas ya se redirigieron) no existe.
+function sinHtmlSuelto(req, res, next) {
+  if (req.path.toLowerCase().endsWith('.html')) return paginaNoEncontrada(req, res);
+  next();
+}
+
 const archivos = express.static(cfg.dirPublico, {
-  index: 'index.html',
+  index: false,
   redirect: false,
   dotfiles: 'ignore',
   cacheControl: false,
-  setHeaders(res, archivo) {
-    res.set('Cache-Control', 'no-cache');
-    if (path.extname(archivo).toLowerCase() === '.html') res.set('Content-Security-Policy', CSP);
-  },
+  setHeaders(res) { res.set('Cache-Control', 'no-cache'); },
 });
 
-module.exports = { soloLectura, sinSalirDePublico, archivos };
+module.exports = { soloLectura, sinSalirDePublico, sinHtmlSuelto, archivos };

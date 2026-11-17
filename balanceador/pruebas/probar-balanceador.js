@@ -218,12 +218,12 @@ async function principal() {
         assert.strictEqual(r.estadoHttp, 401, ruta);
         assert.strictEqual(r.cuerpo.error, 'sin_sesion');
       }
-      for (const ruta of ['/', '/index.html', '/nodos.html', '/consumo.html', '/js/chat.js', '/js/consumo.js', '/cualquier-cosa']) {
+      for (const ruta of ['/', '/nodos', '/consumo', '/js/chat.js', '/js/consumo.js', '/cualquier-cosa']) {
         const r = await api(ruta, { cookie: '' });
         assert.strictEqual(r.estadoHttp, 302, ruta);
-        assert.strictEqual(r.cabeceras.get('location'), '/login.html');
+        assert.strictEqual(r.cabeceras.get('location'), '/login');
       }
-      for (const ruta of ['/login.html', '/estilos.css', '/js/login.js', '/favicon.svg']) {
+      for (const ruta of ['/login', '/estilos.css', '/js/login.js', '/favicon.svg']) {
         assert.strictEqual((await api(ruta, { cookie: '' })).estadoHttp, 200, ruta);
       }
       assert.strictEqual((await api('/api/conversaciones', { metodo: 'POST', cookie: '' })).estadoHttp, 401);
@@ -261,7 +261,7 @@ async function principal() {
       assert.strictEqual(salir.estadoHttp, 200);
       assert.match(salir.cabeceras.get('set-cookie'), /alan_sesion=;.*Max-Age=0/);
       // Con sesion, la pagina de login lleva al chat
-      const r = await api('/login.html');
+      const r = await api('/login');
       assert.strictEqual(r.estadoHttp, 302);
       assert.strictEqual(r.cabeceras.get('location'), '/');
     });
@@ -878,9 +878,9 @@ async function principal() {
       assert.strictEqual((await chat()).fin.nodo, 'simA');
     });
 
-    await prueba('paginas y archivos estaticos con sesion; no se puede salir de publico/', async () => {
-      for (const ruta of ['/', '/index.html', '/nodos.html', '/consumo.html', '/login.html']) {
-        const r = await api(ruta, { cookie: ruta === '/login.html' ? '' : sesionArturo });
+    await prueba('paginas por ruta (sin .html) y archivos con sesion; no se puede salir de publico/', async () => {
+      for (const ruta of ['/', '/nodos', '/consumo', '/login']) {
+        const r = await api(ruta, { cookie: ruta === '/login' ? '' : sesionArturo });
         assert.strictEqual(r.estadoHttp, 200, ruta);
         assert.match(r.cabeceras.get('content-type'), /text\/html/);
         assert.match(r.cabeceras.get('content-security-policy'), /script-src 'self' https:\/\/cdn\.jsdelivr\.net;/);
@@ -894,6 +894,17 @@ async function principal() {
       assert.strictEqual((await api('/..%5c..%5ccluster.json')).estadoHttp, 404);
       assert.strictEqual((await api('/..%2fdatos%2fusuarios.json')).estadoHttp, 404);
       assert.strictEqual((await api('/no-existe.html')).estadoHttp, 404);
+      assert.strictEqual((await api('/no-existe')).estadoHttp, 404);
+      // Las direcciones viejas con .html llevan a las nuevas (conservando la consulta)
+      for (const [vieja, nueva] of [['/index.html', '/'], ['/nodos.html', '/nodos'], ['/consumo.html', '/consumo'], ['/login.html?x=1', '/login?x=1']]) {
+        const r = await api(vieja, { cookie: '' });
+        assert.strictEqual(r.estadoHttp, 301, vieja);
+        assert.strictEqual(r.cabeceras.get('location'), nueva, vieja);
+      }
+      // Los enlaces de las paginas ya no llevan .html
+      for (const ruta of ['/', '/nodos', '/consumo']) {
+        assert.ok(!/href="[^"]*\.html"/.test((await api(ruta)).cuerpo), `${ruta} tiene un enlace con .html`);
+      }
       assert.strictEqual((await api('/', { metodo: 'POST' })).estadoHttp, 405);
     });
 

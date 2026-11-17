@@ -2,8 +2,9 @@
 /*
  * Aplicacion Express del balanceador: arma la cadena de middlewares y rutas.
  *
- *   /api/...   la API (routes/index.js), siempre JSON salvo la respuesta de Alan (SSE)
- *   el resto   las paginas de publico/ (login, chat, monitoreo y consumo), con sesion
+ *   /api/...                          la API (routes/index.js), JSON salvo la respuesta de Alan (SSE)
+ *   /, /login, /nodos, /consumo       las paginas (routes/paginas.routes.js), con sesion salvo /login
+ *   /estilos.css, /js/..., /vendor/   los archivos de publico/, con sesion salvo lo que usa /login
  *
  * Capas:
  *   routes/       que URL va a que controlador
@@ -20,6 +21,7 @@ const sesion = require('./middlewares/sesion');
 const estaticos = require('./middlewares/estaticos');
 const errores = require('./middlewares/errores');
 const api = require('./routes');
+const paginas = require('./routes/paginas.routes');
 
 function crearApp() {
   const app = express();
@@ -30,10 +32,13 @@ function crearApp() {
   app.use(seguridad.cabeceras);
   app.use('/api', api);
 
-  // Paginas
+  // Web: paginas por ruta (/, /login, /nodos, /consumo) y archivos de publico/
   app.use(estaticos.soloLectura);
   app.use(estaticos.sinSalirDePublico);
-  app.use(sesion.paginas);
+  app.use(paginas.redirigirViejas);   // /nodos.html -> /nodos, etc.
+  app.use(sesion.paginas);            // sin sesion -> /login
+  app.use(paginas.router);
+  app.use(estaticos.sinHtmlSuelto);
   app.use(estaticos.archivos);
   app.use(errores.paginaNoEncontrada);
 
