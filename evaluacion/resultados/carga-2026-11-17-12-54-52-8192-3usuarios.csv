@@ -1,0 +1,7 @@
+usuarioSimulado,cuenta,orden,pregunta,tipo,resultado,codigo,numero,nodo,gpu,tokensEntrada,tokensSalida,tokensPorSegundo,msPrimerToken,msPrimerTokenNodo,msTotal,intentos,inicio
+1,arturo,1,c01,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,136,82,72.9,229,227,1340,1,2026-11-17T12:54:43.872Z
+1,arturo,2,c02,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,243,101,73.2,36,33,1402,1,2026-11-17T12:54:45.275Z
+2,ariel,1,l01,larga,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,507,228,73.4,228,225,3322,1,2026-11-17T12:54:45.855Z
+3,guillermo,1,c04,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,175,307,71.8,232,229,4494,1,2026-11-17T12:54:47.021Z
+2,ariel,2,c03,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,786,161,72.6,151,148,2358,1,2026-11-17T12:54:48.213Z
+3,guillermo,2,l02,larga,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,850,420,79,121,118,5425,1,2026-11-17T12:54:52.446Z

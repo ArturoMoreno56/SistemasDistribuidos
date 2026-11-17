@@ -1,0 +1,136 @@
+{
+  "fecha": "2026-11-17T12:54:42.325Z",
+  "url": "http://100.81.231.29:3000",
+  "parametros": {
+    "usuarios": 1,
+    "consultas": 3,
+    "escalonado": 0,
+    "url": null,
+    "soloLargas": false,
+    "soloCortas": false,
+    "conservar": false,
+    "etiqueta": "8192-1usuario"
+  },
+  "fallasUsuario": [],
+  "resumen": {
+    "consultas": 3,
+    "ok": 3,
+    "rechazadas": 0,
+    "errores": 0,
+    "fallasPorCodigo": {},
+    "conReintento": 0,
+    "segundos": 5.3,
+    "consultasPorMinuto": 33.7,
+    "tokensSalidaTotal": 410,
+    "tokensPorSegundoCluster": 76.7,
+    "msPrimerToken": {
+      "p50": 129,
+      "p95": 172,
+      "max": 172
+    },
+    "sTotal": {
+      "p50": 1.2,
+      "p95": 2.9
+    },
+    "tokensPorSegundoPorConsulta": {
+      "promedio": 82.2,
+      "min": 81.5
+    },
+    "maxEnCola": 0,
+    "nodosVistos": [
+      {
+        "id": "pcarturomesa",
+        "numero": 1,
+        "gpu": "NVIDIA GeForce RTX 5060 Ti",
+        "estados": [
+          "listo"
+        ]
+      }
+    ],
+    "nodos": [
+      {
+        "id": "pcarturomesa",
+        "numero": 1,
+        "gpu": "NVIDIA GeForce RTX 5060 Ti",
+        "consultas": 3,
+        "porcentaje": 100,
+        "cortas": 2,
+        "largas": 1,
+        "tokensEntrada": 1126,
+        "tokensSalida": 410,
+        "tokensPorSegundoPromedio": 82.2,
+        "msPrimerTokenPromedio": 110,
+        "capacidadMedida": 85.6,
+        "slots": 4,
+        "maxActivas": 1,
+        "activasPromedio": 0.8,
+        "maxCargaRelativa": 16.6
+      }
+    ]
+  },
+  "consultas": [
+    {
+      "pregunta": "c01",
+      "tipo": "corta",
+      "resultado": "ok",
+      "codigo": null,
+      "nodo": "pcarturomesa",
+      "numero": 1,
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "tokensEntrada": 136,
+      "tokensSalida": 85,
+      "tokensPorSegundo": 82.6,
+      "msPrimerTokenNodo": 167,
+      "msPrimerToken": 172,
+      "msTotal": 1189,
+      "intentos": 1,
+      "caracteres": 327,
+      "usuarioSimulado": 1,
+      "cuenta": "arturo",
+      "orden": 1,
+      "inicio": "2026-11-17T12:54:37.528Z"
+    },
+    {
+      "pregunta": "c02",
+      "tipo": "corta",
+      "resultado": "ok",
+      "codigo": null,
+      "nodo": "pcarturomesa",
+      "numero": 1,
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "tokensEntrada": 246,
+      "tokensSalida": 100,
+      "tokensPorSegundo": 82.6,
+      "msPrimerTokenNodo": 24,
+      "msPrimerToken": 28,
+      "msTotal": 1226,
+      "intentos": 1,
+      "caracteres": 385,
+      "usuarioSimulado": 1,
+      "cuenta": "arturo",
+      "orden": 2,
+      "inicio": "2026-11-17T12:54:38.755Z"
+    },
+    {
+      "pregunta": "l01",
+      "tipo": "larga",
+      "resultado": "ok",
+      "codigo": null,
+      "nodo": "pcarturomesa",
+      "numero": 1,
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "tokensEntrada": 744,
+      "tokensSalida": 225,
+      "tokensPorSegundo": 81.5,
+      "msPrimerTokenNodo": 125,
+      "msPrimerToken": 129,
+      "msTotal": 2878,
+      "intentos": 1,
+      "caracteres": 989,
+      "usuarioSimulado": 1,
+      "cuenta": "arturo",
+      "orden": 3,
+      "inicio": "2026-11-17T12:54:41.633Z"
+    }
+  ]
+}
