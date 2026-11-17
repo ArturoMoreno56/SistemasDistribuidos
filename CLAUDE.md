@@ -90,8 +90,17 @@ Probado contra el nodo 1 real con todo el sistema (agente 1.1.1): primer token e
 
 **Conocido, sin arreglar:** el modelo a veces pasa al chino en medio de una respuesta (1 a 2 % de las respuestas, cerca del 7 % en algunas preguntas). No lo arreglan ni la temperatura (mas baja empeora) ni una frase en el prompt. Si lo arregla el campo `grammar` en la consulta a llama-server, excluyendo los caracteres chinos, japoneses y coreanos (medido: 0 de 168, misma velocidad), a costa de que Alan no pueda escribirlos aunque se los pidan. No esta aplicado: decision del grupo (seccion 13). Mediciones en `docs/avance.md`, entrada del 16/11/2026.
 
+### Hecho: evaluacion (`evaluacion/`, RF-35 y RF-36)
+
+Sin dependencias (Node 18+). Detalle y comandos en `evaluacion/LEEME.txt`.
+- `preguntas.json`: set comun, 12 cortas y 4 largas (las largas traen un texto y pesan mas).
+- `carga.js`: N usuarios simulados a la vez por la API del balanceador (login, conversacion propia, M preguntas seguidas). Muestrea `/api/estado` cada 1 s. Resumen con tokens/s del cluster, primer token p50/p95, cola maxima y reparto por nodo (cortas/largas, slots ocupados, carga relativa). Guarda `.json` y `.csv` en `resultados/`. Borra sus conversaciones al final.
+- `comparacion.js`: mismas preguntas, prompt, temperatura y `max_tokens` al cluster y a un modelo en la nube (API compatible con OpenAI: `--proveedor gemini|groq|openai|openrouter|anthropic`; clave en `evaluacion/.env`, modelo en `.env.ejemplo`). De a una, con calentamiento sin medir. Mide velocidad, costo y respuestas con caracteres CJK; deja un `.md` con las respuestas lado a lado para calificar a mano.
+- `cliente.js`: cliente del balanceador comun a las dos.
+- Probado con nodos simulados, con una nube simulada y contra el cluster real (nodo 1). Falta: elegir el modelo de la nube y correr las mediciones con 1, 2 y 3 nodos.
+
 ### Pendiente en el balanceador
-Herramientas de evaluacion (`evaluacion/`, etapa 6 de la seccion 11). Los graficos de hardware de `nodos.html` se llenan con nodos que corren el agente 1.1.0 o posterior; con un agente anterior quedan vacios.
+Los graficos de hardware de `nodos.html` se llenan con nodos que corren el agente 1.1.0 o posterior; con un agente anterior quedan vacios.
 
 ## 5. Contrato nodo <-> balanceador
 

@@ -2,6 +2,16 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 17/11/2026 (tarde) - Herramientas de evaluacion (RF-35 y RF-36)
+
+Carpeta `evaluacion/`, sin dependencias. Comandos en `evaluacion/LEEME.txt`.
+
+- **`carga.js`** (RF-35): N usuarios simulados a la vez, cada uno con su sesion y su conversacion, por la misma API que el navegador. Mira `/api/estado` cada segundo y resume tokens/s del cluster, primer token p50/p95, cola maxima y el reparto por nodo (cortas y largas, slots ocupados, carga relativa maxima). Guarda `.json` y `.csv`.
+- **`comparacion.js`** (RF-36): las mismas preguntas al cluster y a un modelo en la nube por la API compatible con OpenAI (Gemini, Groq, OpenAI, OpenRouter, Anthropic). Mismo prompt, temperatura y `max_tokens`. Mide primer token, tiempo total, tokens/s, costo (con el precio cargado en el `.env`) y respuestas que pasan al chino. Deja un `.md` con las respuestas lado a lado para calificar a mano.
+- **Probado:** con 2 nodos simulados (300 y 100 t/s): 24 de 24, el rapido recibio el doble de consultas y la cola llego a 2. Contra el nodo 1 real: 4 usuarios x 2, 8 de 8, 4 de 4 slots ocupados, ~68 t/s por consulta, primer token p50 45 ms. La comparacion se probo con una nube simulada y con el cluster real.
+- **Calentamiento:** la primera consulta despues de un rato sin uso tardo 2,6 s en el primer token (las siguientes ~0,1 s). `comparacion.js` hace una consulta sin medir antes de empezar.
+- **Falta:** que el grupo elija el modelo de la nube y la clave; mediciones con 1, 2 y 3 nodos (`--etiqueta 1-nodo`, etc.).
+
 ## 17/11/2026 - El balanceador pasa a un servidor propio
 
 El balanceador ya no corre en la PC de Arturo: ahora esta en un servidor Ubuntu de la red de la casa de Arturo (`arturoervert`, 192.168.100.67), unido a la tailnet como **alan-balanceador (100.81.231.29)**. Asi balanceador y nodos quedan en maquinas distintas y apagar la PC de Arturo solo tumba el nodo 1.

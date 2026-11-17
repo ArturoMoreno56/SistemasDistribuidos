@@ -1,0 +1,49 @@
+EVALUACION - Cluster Alan
+=========================
+
+Herramientas para medir el cluster (RF-35 y RF-36). Sin dependencias: Node 18+.
+Se corren desde cualquier equipo que llegue al balanceador (Tailscale o la URL publica).
+Resultados en evaluacion/resultados/ (se pueden subir al repo para el informe).
+
+  preguntas.json   set de preguntas comun: 12 cortas y 4 largas (las largas traen un texto
+                   y pesan mas, para ver a donde las manda el balanceador)
+  carga.js         N usuarios simulados a la vez (RF-35)
+  comparacion.js   cluster contra un modelo en la nube (RF-36)
+  cliente.js       cliente del balanceador comun a las dos
+  .env             cuentas y clave de la nube (fuera de git; modelo en .env.ejemplo)
+
+CARGA (RF-35)
+  cd evaluacion
+  node carga.js                                6 usuarios x 3 consultas, todos a la vez
+  node carga.js --usuarios 12 --consultas 4    mas de 4 x nodos usuarios: se llena la cola
+  node carga.js --solo-largas                  todas pesadas
+  node carga.js --escalonado 500               un usuario nuevo cada 500 ms
+  node carga.js --etiqueta 3-nodos             nombre de la corrida en los archivos
+  node carga.js --help
+
+  Muestra cada consulta (nodo, tokens, t/s, primer token) y un resumen: tokens/s del
+  cluster, primer token p50/p95, cola maxima y el reparto por nodo (consultas, cortas y
+  largas, capacidad, slots ocupados, carga relativa maxima). Guarda .json y .csv.
+  Mientras corre, la pagina Nodos de la web muestra la carga en vivo (demo, punto 2).
+  Las conversaciones de prueba se borran al final; las consultas quedan en Consumo.
+
+COMPARACION CON LA NUBE (RF-36)
+  1. Copiar .env.ejemplo como .env y completar NUBE_API_KEY y NUBE_MODELO (y los precios
+     por millon de tokens, si se quiere el costo).
+  2. node comparacion.js --proveedor gemini       (o groq, openai, openrouter, anthropic)
+     node comparacion.js --solo-cluster           sin nube, solo el cluster
+     node comparacion.js --max 5 --repeticiones 2
+
+  Las consultas van de a una (sin carga), con el mismo prompt, temperatura y max_tokens de
+  balanceador/config/alan.json, despues de una consulta de calentamiento sin medir. Mide
+  primer token, tiempo total, tokens/s, costo y respuestas que pasan al chino. Guarda un .md
+  con las dos respuestas de cada pregunta lado a lado y un espacio "Nota: __" para
+  calificarlas a mano de 1 a 5.
+  Solo esta herramienta envia datos fuera de la red (RNF-10).
+
+MEDICIONES PARA EL INFORME (1, 2 y 3 nodos)
+  Con 1, 2 y 3 nodos encendidos, la misma carga, cambiando la etiqueta:
+    node carga.js --usuarios 12 --consultas 3 --etiqueta 1-nodo
+    node carga.js --usuarios 12 --consultas 3 --etiqueta 2-nodos
+    node carga.js --usuarios 12 --consultas 3 --etiqueta 3-nodos
+  Comparar "Cluster: tokens/s generados en total", la duracion y el primer token p95.
