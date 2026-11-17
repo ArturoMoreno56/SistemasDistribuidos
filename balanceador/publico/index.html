@@ -120,6 +120,18 @@
 
   <p class="solo-lectores" id="anuncio" role="status"></p>
 
+  <!-- Aparece mientras se arrastra un archivo sobre la pagina -->
+  <div class="soltar" id="soltar" hidden aria-hidden="true">
+    <div class="soltar-caja">
+      <svg class="icono" width="32" height="32" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+           stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+        <path d="M5.75 2.75h5.5l3 3v11.5h-8.5z"/><path d="M11.25 2.75v3h3"/><path d="M10 9v5M7.75 11.75L10 14l2.25-2.25"/>
+      </svg>
+      <p class="soltar-titulo">Suelte el documento para adjuntarlo</p>
+      <p class="soltar-meta">PDF, Word, texto o código</p>
+    </div>
+  </div>
+
   <dialog class="dialogo" id="dialogo-eliminar" aria-labelledby="dialogo-titulo" aria-describedby="dialogo-texto">
     <h2 id="dialogo-titulo"></h2>
     <p id="dialogo-texto"></p>

@@ -64,6 +64,7 @@
     adjuntoNombre: $('adjunto-nombre'),
     adjuntoMeta: $('adjunto-meta'),
     quitarAdjunto: $('quitar-adjunto'),
+    soltar: $('soltar'),
     caja: document.querySelector('.caja-mensaje'),
     pistaEnviar: $('pista-enviar'),
     anuncio: $('anuncio'),
@@ -808,22 +809,51 @@
     anunciar('Documento quitado.');
     ui.adjuntar.focus();
   });
-  // Arrastrar un archivo sobre el redactor tambien lo adjunta.
+  // Arrastrar un archivo a cualquier parte de la pagina lo adjunta. Mientras se arrastra, una
+  // capa avisa donde soltarlo. Los eventos de arrastre se disparan en cada elemento que se
+  // cruza, por eso se cuentan las entradas y salidas para saber cuando el archivo salio de la
+  // ventana.
   const conArchivos = (evento) => evento.dataTransfer && [...evento.dataTransfer.types].includes('Files');
-  ui.formulario.addEventListener('dragover', (evento) => {
+  let arrastres = 0;
+  let sinArrastre = 0; // temporizador: si dejan de llegar "dragover", el arrastre se cancelo
+  const mostrarSoltar = (visible) => {
+    clearTimeout(sinArrastre);
+    ui.soltar.hidden = !visible;
+    ui.formulario.classList.toggle('arrastrando', visible);
+  };
+  const ocultarSoltar = () => { arrastres = 0; mostrarSoltar(false); };
+  document.addEventListener('dragenter', (evento) => {
     if (!conArchivos(evento)) return;
     evento.preventDefault();
-    ui.formulario.classList.add('arrastrando');
+    arrastres++;
+    mostrarSoltar(true);
   });
-  ui.formulario.addEventListener('dragleave', (evento) => {
-    if (!ui.formulario.contains(evento.relatedTarget)) ui.formulario.classList.remove('arrastrando');
+  document.addEventListener('dragover', (evento) => {
+    if (!conArchivos(evento)) return;
+    evento.preventDefault(); // sin esto el navegador abre el archivo en vez de soltarlo aca
+    evento.dataTransfer.dropEffect = 'copy';
+    // El navegador repite "dragover" mientras el archivo esta sobre la pagina. Si se cancela
+    // el arrastre (Escape) no siempre llega "dragleave": sin "dragover" por un momento, se oculta.
+    clearTimeout(sinArrastre);
+    sinArrastre = setTimeout(ocultarSoltar, 500);
   });
-  ui.formulario.addEventListener('drop', (evento) => {
+  document.addEventListener('dragleave', (evento) => {
+    if (!conArchivos(evento)) return;
+    arrastres = Math.max(0, arrastres - 1);
+    if (arrastres === 0 || !evento.relatedTarget) ocultarSoltar();
+  });
+  document.addEventListener('drop', (evento) => {
     if (!conArchivos(evento)) return;
     evento.preventDefault();
-    ui.formulario.classList.remove('arrastrando');
-    elegirArchivo(evento.dataTransfer.files[0]);
+    arrastres = 0;
+    mostrarSoltar(false);
+    const archivos = evento.dataTransfer.files;
+    if (!archivos.length) return;
+    if (ANGOSTO.matches && document.body.dataset.vista !== 'detalle') verDetalle();
+    elegirArchivo(archivos[0]);
+    if (archivos.length > 1) anunciar('Se adjuntó solo el primer documento.');
   });
+  window.addEventListener('blur', () => { arrastres = 0; mostrarSoltar(false); });
 
   ui.mensaje.addEventListener('keydown', (evento) => {
     if (evento.key !== 'Enter' || evento.shiftKey || evento.isComposing) return;

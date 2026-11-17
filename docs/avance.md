@@ -8,6 +8,8 @@ Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesio
 - **Redactor:** una sola caja con el documento, el texto y botones de icono (adjuntar y enviar/detener), con etiquetas emergentes. Pedido de Arturo; anotado en `.ux-profile.md`.
 - **Codigo en las respuestas:** cabecera con el lenguaje y boton para copiar (con HTTPS usa el portapapeles; por Tailscale, que es http, un metodo alternativo).
 - **Adjuntos de codigo fuente:** .py, .js, .java, .sql, .json, etc. se leen como texto.
+- **Arrastrar y soltar:** un archivo arrastrado a cualquier parte del chat se adjunta; mientras se arrastra, una capa dice donde soltarlo (se oculta sola si se cancela el arrastre).
+- **Medido con 8192 en la 5060 Ti:** 1 consulta 82 t/s y primer token 0,13 s; 3 a la vez 74 t/s cada una; documento de 18000 caracteres (4604 tokens) primer token 1,7 s y 76 t/s. Igual que con 4096. VRAM usada 7,2 GB de 16.
 - **Probado:** 37 de 37. En Edge sin ventana: bloques con lenguaje, copiar con un clic real deja el codigo exacto en el portapapeles, .py adjunto, claro y oscuro, 375 px sin desborde, sin errores.
 
 ## 17/11/2026 (tarde) - Documentos adjuntos en el chat (etapa A)

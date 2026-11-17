@@ -643,6 +643,36 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .adjunto.leyendo .adjunto-meta { color: var(--tinta-suave); }
 /* Arrastrar un archivo sobre el redactor */
 .redactor.arrastrando .caja-mensaje { border-style: dashed; border-color: var(--acento); background: var(--acento-lavado); }
+/* Capa para soltar un archivo arrastrado sobre la pagina */
+.soltar {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  padding: var(--e6);
+  background: color-mix(in srgb, var(--lienzo) 82%, transparent);
+  pointer-events: none; /* el archivo se suelta en la pagina de abajo */
+}
+.soltar[hidden] { display: none; }
+.soltar-caja {
+  display: grid;
+  justify-items: center;
+  gap: var(--e2);
+  width: min(100%, 420px);
+  padding: var(--e8) var(--e6);
+  border: 2px dashed var(--acento);
+  border-radius: calc(var(--radio) * 2);
+  background: var(--superficie-alta);
+  box-shadow: var(--sombra-3);
+  color: var(--acento);
+  text-align: center;
+}
+.soltar-titulo { color: var(--tinta); font-weight: var(--peso-fuerte); }
+.soltar-meta { color: var(--tinta-tenue); font-size: var(--texto-secundario); }
+@media (prefers-reduced-motion: no-preference) {
+  .soltar:not([hidden]) { animation: aclarar var(--mov-150) var(--entrada); }
+}
 /* Documento dentro de un mensaje enviado */
 .mensaje-adjunto { display: flex; align-items: center; gap: var(--e2); color: var(--tinta-suave); font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
 .mensaje-adjunto .icono { width: 16px; height: 16px; color: var(--acento); }
