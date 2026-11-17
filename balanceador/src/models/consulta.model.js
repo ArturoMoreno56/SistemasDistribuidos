@@ -1,20 +1,13 @@
 'use strict';
 /*
- * Registro de consultas (RF-31 a RF-34): una fila por consulta en la tabla "consultas".
- * Es la base del modulo de consumo y de las mediciones. No guarda el texto de los mensajes.
- *
- * El consumo (tokens por usuario y por nodo) se calcula con SQL sobre la tabla, asi no hace
- * falta cargar todo el registro en memoria. Lo unico en memoria son las ultimas consultas
- * de esta ejecucion, para el monitoreo en vivo.
+ * Modelo de la tabla "consultas": una fila por consulta al cluster (RF-31). No guarda el texto
+ * de los mensajes. El consumo (RF-32 a RF-34) se calcula con SQL sobre la tabla, asi no hace
+ * falta cargar todo el registro en memoria.
  */
 
-const { sql, entero, real, texto } = require('./db');
-const { log } = require('./log');
+const { sql, entero, real, texto } = require('../db/conexion');
 
-const MAX_RECIENTES = 100;
-const MAX_ULTIMAS = 50;
-const recientes = []; // las ultimas de esta ejecucion, la mas nueva primero (para el monitoreo)
-let secuencia = 0;     // numero de orden desde que arranco el balanceador (no va a la base)
+const MAX_ULTIMAS = 50; // ultimas consultas que devuelve el consumo
 
 // Columnas de la tabla, en el orden de los campos que devuelve la API.
 const COLUMNAS = ['fecha', 'usuario', 'conversacion', 'nodo', 'numero', 'gpu', 'tokensEntrada', 'tokensSalida',
@@ -31,19 +24,6 @@ function insertar(linea) {
   sql(`INSERT INTO consultas (fechaMs, ${LISTA}) VALUES (?, ${COLUMNAS.map(() => '?').join(', ')})`)
     .run(Date.parse(linea.fecha), ...valores);
 }
-
-function registrar(datos) {
-  const ahora = new Date();
-  const linea = { fecha: ahora.toISOString(), ...datos };
-  recientes.unshift({ n: ++secuencia, ...linea });
-  if (recientes.length > MAX_RECIENTES) recientes.length = MAX_RECIENTES;
-  // Si la base falla, la consulta ya se respondio: no se corta nada, queda en el log.
-  try { insertar(linea); } catch (e) { log(`ERROR: no se pudo guardar la consulta en la base: ${e.message}`); }
-  return linea;
-}
-
-// Consultas posteriores al numero "desde" (0 = todas las que se conservan).
-function listarRecientes(desde = 0) { return desde > 0 ? recientes.filter((c) => c.n > desde) : recientes; }
 
 // Conteos que se repiten en cada agrupacion
 const CONTEO = `COUNT(*) AS consultas,
@@ -110,4 +90,4 @@ function resumir(desdeMs = 0, registrados = []) {
   };
 }
 
-module.exports = { registrar, insertar, listarRecientes, resumir, COLUMNAS };
+module.exports = { COLUMNAS, insertar, resumir };

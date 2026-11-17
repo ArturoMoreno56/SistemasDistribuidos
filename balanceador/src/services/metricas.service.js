@@ -10,9 +10,9 @@
  * latido del nodo (pueden ser null, por ejemplo temperatura y potencia en AMD).
  */
 
-const cfg = require('./config');
-const registro = require('./registro');
-const balanceo = require('./balanceo');
+const cfg = require('../config');
+const registro = require('./registro.service');
+const balanceo = require('./balanceo.service');
 
 const CAMPOS = ['fecha', 'activas', 'cargaRelativa', 'tokensPorSegundo', 'gpuPorcentaje', 'vramUsadaMB', 'temperaturaC', 'potenciaW'];
 const muestras = new Map();       // id del nodo -> lista de muestras

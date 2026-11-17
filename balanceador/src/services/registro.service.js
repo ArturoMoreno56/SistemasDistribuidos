@@ -12,9 +12,9 @@
  * una lista de nodos: un equipo que no late no existe para el balanceador.
  */
 
-const cfg = require('./config');
-const { sql } = require('./db');
-const { log } = require('./log');
+const cfg = require('../config');
+const nodoModel = require('../models/nodo.model');
+const { log } = require('../utils/log');
 
 const nodos = new Map();      // id -> { id, numero, info, primerLatido, ultimoLatido, penalizadoHasta, fallos, ultimoError, atendidas }
 const rechazados = new Map(); // id -> { id, gpu, motivo, ultimoLatido }
@@ -31,11 +31,11 @@ function alCambiar(fn) { oyentes.push(fn); }
 function avisar() { for (const fn of oyentes) fn(); }
 
 function numeroDe(id) {
-  if (!numeros) numeros = Object.fromEntries(sql('SELECT id, numero FROM nodos').all().map((f) => [f.id, f.numero]));
+  if (!numeros) numeros = nodoModel.numeros();
   if (!numeros[id]) {
     numeros[id] = Math.max(0, ...Object.values(numeros)) + 1;
     try {
-      sql('INSERT OR IGNORE INTO nodos (id, numero) VALUES (?, ?)').run(id, numeros[id]);
+      nodoModel.asignar(id, numeros[id]);
     } catch (e) { log(`ERROR: no se pudo guardar el numero del nodo "${id}": ${e.message}`); }
   }
   return numeros[id];

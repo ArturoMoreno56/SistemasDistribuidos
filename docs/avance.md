@@ -2,6 +2,16 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 17/11/2026 (tarde) - Balanceador reestructurado como aplicacion Express
+
+Pedido de Arturo: el balanceador era un solo `servidor.js` de 500 lineas con todas las rutas a mano. Ahora es una app **Express 5.1.0** por capas (detalle en `balanceador/LEEME.txt`, CARPETAS):
+- `src/routes/` (que URL va a que controlador), `src/controllers/` (pedido y respuesta), `src/services/` (logica, sin HTTP), `src/models/` (SQL, una tabla por archivo), `src/db/conexion.js`, `src/middlewares/` (seguridad y CSP, sesion, origen, JSON con limite por ruta, archivos de `publico/` con sesion, errores), `src/utils/` (log, `ErrorHttp`). `src/app.js` las arma; `servidor.js` solo prepara la base y abre el puerto.
+- Los servicios ya no tienen SQL: lo usan a traves de los modelos.
+- **Mismo comportamiento:** las 37 pruebas pasan sin cambiarlas (codigos, cabeceras, CSP, redirecciones al login, 404 al intentar salir de `publico/`, 405). Tambien las pruebas en el navegador (chat, adjuntos, PDF, codigo, arrastrar, telefono).
+- **Dependencia nueva:** Express (unica; 0 vulnerabilidades). `iniciar-balanceador.sh` y `.bat` corren `npm ci` la primera vez. En el servidor, despues de un `git pull` que cambie `package-lock.json`: `npm ci --omit=dev` y reiniciar el servicio.
+- `trust proxy` en loopback: detras de Caddy el freno de intentos de login usa la IP del navegador. Por el tunel de playit todas las conexiones llegan desde el mismo agente, asi que ahi sigue contando a todos juntos.
+- Nueva seccion "Deseados (no obligatorios)" en CLAUDE.md (temperatura y potencia de AMD, etapa B, mas formatos de adjunto, colores de sintaxis).
+
 ## 17/11/2026 (tarde) - Contexto 8192, redactor con iconos y copiar codigo
 
 - **Contexto por consulta 4096 -> 8192** (`cluster.json`): documentos de hasta 20000 caracteres (~9 paginas). La cache con 8192 x 4 slots ocupa ~1,8 GB mas el modelo (4,7 GB): entra en las tres GPUs. **Cada nodo tiene que hacer `git pull` y volver a ejecutar `INSTALAR.bat`**: el balanceador rechaza nodos con otro contexto. Las pruebas sacan los tamanos de `cluster.json`. Falta medir velocidad con 8192 (ver mas abajo).

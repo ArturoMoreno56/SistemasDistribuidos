@@ -7,11 +7,14 @@
  *   Sesion:      cookie firmada con HMAC-SHA256. El balanceador no guarda sesiones: la cookie
  *                lleva el usuario y el vencimiento, y la firma impide alterarla. La clave de
  *                firma se genera sola la primera vez y queda en la tabla "ajustes".
+ *
+ * Los datos se leen y escriben con los modelos (models/usuario.model.js, models/ajustes.model.js).
  */
 
 const crypto = require('crypto');
-const cfg = require('./config');
-const { sql } = require('./db');
+const cfg = require('../config');
+const usuarioModel = require('../models/usuario.model');
+const ajustesModel = require('../models/ajustes.model');
 
 const COOKIE = 'alan_sesion';
 const USUARIO_VALIDO = /^[a-z0-9_-]{1,32}$/;
@@ -20,8 +23,7 @@ let usuarios = null; // copia en memoria de la tabla (son pocos y se leen en cad
 let secreto = null;
 
 function cargarUsuarios() {
-  usuarios = sql('SELECT usuario, nombre, sal, hash FROM usuarios ORDER BY creado, usuario').all()
-    .map((u) => ({ usuario: u.usuario, nombre: u.nombre, sal: u.sal, hash: u.hash }));
+  usuarios = usuarioModel.listar();
   return usuarios;
 }
 
@@ -46,16 +48,15 @@ async function crearRegistroUsuario({ usuario, nombre, clave }) {
 // Agrega un usuario ya con su hash (de crearRegistroUsuario). Si ya existia no lo cambia.
 // Devuelve true si lo agrego.
 function agregarUsuario(registro) {
-  const cambio = sql('INSERT OR IGNORE INTO usuarios (usuario, nombre, sal, hash, creado) VALUES (?, ?, ?, ?, ?)')
-    .run(registro.usuario, registro.nombre, registro.sal, registro.hash, new Date().toISOString());
+  const agregado = usuarioModel.insertar(registro);
   cargarUsuarios();
-  return cambio.changes > 0;
+  return agregado;
 }
 
 // Borra todos los usuarios con sus conversaciones (ON DELETE CASCADE). El registro de
 // consultas se conserva. Solo lo usa la semilla con --reiniciar.
 function borrarUsuarios() {
-  sql('DELETE FROM usuarios').run();
+  usuarioModel.borrarTodos();
   cargarUsuarios();
 }
 
@@ -73,8 +74,7 @@ async function verificarClave(nombreUsuario, clave) {
 function claveDeFirma() {
   if (secreto) return secreto;
   // La primera vez se crea; si ya estaba, se conserva (las sesiones abiertas siguen valiendo).
-  sql("INSERT OR IGNORE INTO ajustes (clave, valor) VALUES ('secretoSesion', ?)").run(crypto.randomBytes(32).toString('hex'));
-  return (secreto = sql("SELECT valor FROM ajustes WHERE clave = 'secretoSesion'").get().valor);
+  return (secreto = ajustesModel.leerOCrear('secretoSesion', crypto.randomBytes(32).toString('hex')));
 }
 
 function firmar(texto) {

@@ -65,31 +65,31 @@ Probado en Linux con un llama-server simulado (arranque, latidos, reinicio, apag
 
 ### Pendiente en el nodo
 - Probar el instalador en las 3 PCs.
-- Confirmar las metricas en la RX 9060 XT real: el camino de AMD se probo en la PC de Arturo (NVIDIA) forzando el lector de contadores, no en una tarjeta AMD.
-- Confirmar en la RTX 3060 y en la RX 9060 XT (Vulkan) que con 2 y 3 consultas a la vez la velocidad por consulta no se cae: la cache unificada se midio solo en la 5060 Ti con CUDA.
+- ~~Metricas en la RX 9060 XT real~~: confirmado el 17/11 en pc-ariel (uso y VRAM llegan; temperatura y potencia `null`, como se esperaba).
+- Confirmar en la RTX 3060 que con varias consultas a la vez la velocidad total sube. En la RX 9060 XT (Vulkan) ya se confirmo el 17/11: 38 t/s sola, ~20 t/s cada una con 4 a la vez, 54 t/s en total.
 
 ### Hecho: balanceador y web (`balanceador/`)
 
-Sin dependencias (solo modulos nativos de Node; no hay `npm install`). En el servidor lo arranca systemd (`alan-balanceador.service` -> `iniciar-balanceador.sh`); en Windows, `iniciar-balanceador.bat` (ambos con `--disable-warning=ExperimentalWarning`, porque `node:sqlite` todavia figura como experimental). Rutas, tablas y datos detallados en `balanceador/LEEME.txt`.
+Aplicacion **Express 5** (unica dependencia, version fija en `package-lock.json`; se instala sola con `npm ci` al iniciar) con SQLite nativo. Organizada por capas: `src/routes/` (URL -> controlador), `src/controllers/` (pedido y respuesta), `src/services/` (logica), `src/models/` (SQL, una tabla por archivo), `src/db/conexion.js`, `src/middlewares/` (seguridad, sesion, origen, JSON, estaticos, errores), armadas en `src/app.js`; `servidor.js` solo prepara la base y abre el puerto. Mapa completo en `balanceador/LEEME.txt` (CARPETAS). En el servidor lo arranca systemd (`alan-balanceador.service` -> `iniciar-balanceador.sh`); en Windows, `iniciar-balanceador.bat` (ambos con `--disable-warning=ExperimentalWarning`, porque `node:sqlite` todavia figura como experimental). Rutas, tablas y datos detallados en `balanceador/LEEME.txt`.
 
-- `servidor.js`: rutas HTTP. Latido, login/logout/sesion, conversaciones (listar, crear, leer, eliminar, `POST /api/conversaciones/<id>/mensajes`), `GET /api/estado` (monitoreo) y `GET /api/consumo?desde=<ms>`. Sirve `publico/` con una politica de contenido que **no permite scripts ni estilos en linea** (las pruebas lo verifican).
-- `src/registro.js`: lista de nodos por latidos, baja a los 10 s, rechazo de nodos con otro `modelo`, `llamaTag` o `contextoPorConsulta` (los compara con `cluster.json`; quedan en `rechazados` para mostrarlos), numero fijo de cada nodo y eventos.
-- `src/balanceo.js`: peso, carga relativa, eleccion de nodo, slots y cola.
-- `src/inferencia.js`: consulta a llama-server en streaming (`http` nativo), tiempos de espera, reintento y penalizacion.
-- `src/db.js`: base **SQLite** (`node:sqlite`, un solo archivo, modo WAL, claves foraneas). Tablas `usuarios`, `conversaciones`, `mensajes` (una fila por mensaje; lo propio de cada uno en la columna JSON `datos`), `consultas`, `nodos` (numero fijo) y `ajustes` (clave de firma de sesiones). Migraciones numeradas con `PRAGMA user_version`: para cambiar el esquema se agrega un paso al final, nunca se edita uno viejo. La ruta sale de `ALAN_DB` en `balanceador/.env` (fuera de git; modelo en `.env.ejemplo`); en el servidor es `/home/arturo/alan-datos/alan.db` (la copia vieja de la PC de Arturo, `C:\Users\Arturo\Desktop\alan-datos\alan.db`, ya no se usa). Sin `.env`: `balanceador/datos/alan.db`. Solo existe en el equipo del balanceador.
-- `src/auth.js` (scrypt, cookie firmada), `src/conversaciones.js`, `src/alan.js` + `config/alan.json`, `src/consultas.js` (registro y consumo calculado con SQL; en memoria solo las ultimas de esta ejecucion, para el monitoreo), `src/metricas.js` (muestras para los graficos, en memoria a proposito).
+- `src/routes/index.js`: todas las rutas de la API, en orden. Latido, login/logout/sesion, conversaciones (listar, crear, leer, eliminar, `POST /api/conversaciones/<id>/mensajes`), `GET /api/estado` (monitoreo) y `GET /api/consumo?desde=<ms>`. Sirve `publico/` con una politica de contenido que **no permite scripts ni estilos en linea** (las pruebas lo verifican).
+- `src/services/registro.service.js`: lista de nodos por latidos, baja a los 10 s, rechazo de nodos con otro `modelo`, `llamaTag` o `contextoPorConsulta` (los compara con `cluster.json`; quedan en `rechazados` para mostrarlos), numero fijo de cada nodo y eventos.
+- `src/services/balanceo.service.js`: peso, carga relativa, eleccion de nodo, slots y cola.
+- `src/services/inferencia.service.js`: consulta a llama-server en streaming (`http` nativo), tiempos de espera, reintento y penalizacion.
+- `src/db/conexion.js`: base **SQLite** (`node:sqlite`, un solo archivo, modo WAL, claves foraneas). Tablas `usuarios`, `conversaciones`, `mensajes` (una fila por mensaje; lo propio de cada uno en la columna JSON `datos`), `consultas`, `nodos` (numero fijo) y `ajustes` (clave de firma de sesiones). Migraciones numeradas con `PRAGMA user_version`: para cambiar el esquema se agrega un paso al final, nunca se edita uno viejo. La ruta sale de `ALAN_DB` en `balanceador/.env` (fuera de git; modelo en `.env.ejemplo`); en el servidor es `/home/arturo/alan-datos/alan.db` (la copia vieja de la PC de Arturo, `C:\Users\Arturo\Desktop\alan-datos\alan.db`, ya no se usa). Sin `.env`: `balanceador/datos/alan.db`. Solo existe en el equipo del balanceador.
+- `src/services/`: `auth` (scrypt, cookie firmada), `conversaciones` (titulo, adjunto), `alan` + `config/alan.json`, `consultas` (registro; en memoria solo las ultimas de esta ejecucion, para el monitoreo), `metricas` (muestras para los graficos, en memoria a proposito), `respuestas` (respuestas en curso). `src/models/`: el SQL de cada tabla (el consumo se calcula con SQL en `consulta.model.js`).
 - `scripts/migrar-json.js`: importa los datos de la version anterior (JSON en `balanceador/datos/`). Lo corre solo el balanceador si la base no tiene usuarios; no importa dos veces.
 - `scripts/semilla.js`: crea en el primer arranque los usuarios `arturo`, `ariel` y `guillermo` (clave = usuario + `123`) con conversaciones de ejemplo.
 - `config/balanceador.json`: tiempos de espera y tamano de la cola (cada clave explicada en `src/config.js`).
 - `publico/`: `login.html`, `index.html` (chat), `nodos.html` (monitoreo), `consumo.html`, `estilos.css` (toda la estetica en variables, tema claro y oscuro) y `js/` (`comun.js`, `login.js`, `chat.js`, `nodos.js`, `consumo.js`). Perfil de diseno y decisiones de interfaz en `.ux-profile.md`: **leerlo antes de tocar la web**.
-- Documentos adjuntos en el chat (PDF, .docx, texto): el navegador saca el texto (`publico/js/documentos.js`; pdf.js 4.10.38 copiado en `publico/vendor/pdfjs/`, porque la politica de contenido no deja cargarlo de un CDN) y lo envia como `adjunto: { nombre, texto }`. El balanceador valida el largo (`maxCaracteresAdjunto`, 20000) y que entre en el contexto, lo guarda en `datos` y lo conserva en el historial (`src/alan.js`). Los nodos no cambian. Detalle en `balanceador/LEEME.txt`.
+- Documentos adjuntos en el chat (PDF, .docx, texto): el navegador saca el texto (`publico/js/documentos.js`; pdf.js 4.10.38 copiado en `publico/vendor/pdfjs/`, porque la politica de contenido no deja cargarlo de un CDN) y lo envia como `adjunto: { nombre, texto }`. El balanceador valida el largo (`maxCaracteresAdjunto`, 20000) y que entre en el contexto (`src/services/conversaciones.service.js`), lo guarda en `datos` y lo conserva en el historial (`src/services/alan.service.js`). Los nodos no cambian. Detalle en `balanceador/LEEME.txt`.
 - `pruebas/nodo-simulado.js` y `pruebas/probar-balanceador.js`: 37 pruebas automaticas con nodos simulados (`node pruebas/probar-balanceador.js`, usa el puerto 3999 y una base temporal; definen `ALAN_DB`, que gana sobre el `.env`, asi nunca tocan la base real). **Correrlas despues de cada cambio en el balanceador.**
 
 Respuesta de `POST /api/conversaciones/<id>/mensajes` al navegador, por SSE con eventos propios (no se reenvia el formato de llama-server): `{tipo:"inicio",nodo,numero,gpu}`, `{tipo:"texto",texto}`, `{tipo:"fin",nodo,numero,gpu,tokensEntrada,tokensSalida,tokensPorSegundo,msPrimerToken,msTotal,intentos,titulo}`, `{tipo:"error",codigo,mensaje}`. La respuesta HTTP empieza recien con el primer token: antes de eso los errores son codigos normales (503 `ocupado` / `sin_nodos`, 400 `consulta_invalida`). El chat no muestra que nodo respondio (decision del grupo); eso se ve en Nodos y Consumo.
 
 Probado contra el nodo 1 real con todo el sistema (agente 1.1.1): primer token en ~0,4 s y ~83 t/s con una consulta, ~75 t/s cada una con 3 usuarios a la vez, ~69 con 4, y 6 a la vez (4 slots y cola) en 5 s. Caida de llama-server a mitad de una respuesta: error `cortada` al usuario, 503 `sin_nodos` mientras tanto y nodo `listo` de nuevo en ~6 s. Agente cortado de golpe: fuera de la lista a los 10 s de su ultimo latido. La web se reviso en el navegador (375 a 1920 px, claro y oscuro, revision de interfaz completa) con nodos simulados y con el nodo 1 real; falta con los tres nodos reales.
 
-**Conocido, sin arreglar:** el modelo a veces pasa al chino en medio de una respuesta (1 a 2 % de las respuestas, cerca del 7 % en algunas preguntas). No lo arreglan ni la temperatura (mas baja empeora) ni una frase en el prompt. Si lo arregla el campo `grammar` en la consulta a llama-server, excluyendo los caracteres chinos, japoneses y coreanos (medido: 0 de 168, misma velocidad), a costa de que Alan no pueda escribirlos aunque se los pidan. No esta aplicado: decision del grupo (seccion 13). Mediciones en `docs/avance.md`, entrada del 16/11/2026.
+**Conocido, sin arreglar:** el modelo a veces pasa al chino en medio de una respuesta (1 a 2 % de las respuestas, cerca del 7 % en algunas preguntas). No lo arreglan ni la temperatura (mas baja empeora) ni una frase en el prompt. Si lo arregla el campo `grammar` en la consulta a llama-server, excluyendo los caracteres chinos, japoneses y coreanos (medido: 0 de 168, misma velocidad), a costa de que Alan no pueda escribirlos aunque se los pidan. No esta aplicado: decision del grupo (seccion 14). Mediciones en `docs/avance.md`, entrada del 16/11/2026.
 
 ### Hecho: evaluacion (`evaluacion/`, RF-35 y RF-36)
 
@@ -226,15 +226,16 @@ No funcionales: RNF-01 sigue con nodos caidos; RNF-02 baja en <= 10 s; RNF-03 al
 5. El modulo de consumo muestra tokens por usuario y por nodo.
 6. Resultados con 1, 2 y 3 nodos, y comparacion con la nube.
 
-## 10. Estructura de carpetas sugerida
+## 10. Estructura de carpetas
 
 ```
 /
   CLAUDE.md
   nodo/                 kit del nodo (instalar-nodo.sh, agente.js, probar-nodo.sh, LEEME.txt)
   balanceador/
-    servidor.js         entrada
-    src/                registro de nodos, balanceo, proxy de streaming, auth, persistencia, metricas
+    servidor.js         entrada (prepara la base y abre el puerto)
+    src/app.js          app Express
+    src/routes/ controllers/ services/ models/ db/ middlewares/ utils/   (ver LEEME.txt)
     config/alan.json    personalidad de Alan
     config/balanceador.json
     publico/            HTML, CSS, JS del frontend
@@ -265,7 +266,15 @@ No funcionales: RNF-01 sigue con nodos caidos; RNF-02 baja en <= 10 s; RNF-03 al
 - Todo lo que se pueda probar sin GPU, probarlo con un llama-server simulado (un servidor HTTP que imite `/health` y `/v1/chat/completions` con SSE).
 - Codigo, mensajes y textos de la interfaz en espanol.
 
-## 13. Decisiones pendientes del grupo
+## 13. Deseados (no obligatorios)
+
+Para hacer si sobra tiempo; nada de esto lo pide un requerimiento.
+- **Temperatura y potencia de GPUs AMD.** Hoy van `null` ("No disponible"): Windows no las expone y AMD no trae un equivalente de `nvidia-smi`. Opcion mas simple: LibreHardwareMonitor (.NET, MPL 2.0) cargado desde `nodo/metricas-gpu.ps1`, con la misma regla de que si falla los valores quedan `null`. Hay que confirmar que reconozca la RX 9060 XT (probarlo en la PC de Ariel). Alternativa: SDK ADLX de AMD (C++, mas trabajo).
+- **Documentos largos repartidos entre nodos** (etapa B): cortar el documento en partes, resumir cada parte en un nodo distinto a la vez y juntar los resultados.
+- **Excel, PowerPoint y OpenDocument como adjuntos** (`.xlsx`, `.pptx`, `.odt`): son zip, como el `.docx`; se puede reusar el lector de `publico/js/documentos.js`.
+- **Colores de sintaxis en los bloques de codigo** (necesita una biblioteca).
+
+## 14. Decisiones pendientes del grupo
 
 - Nombres de los 3 usuarios de prueba.
 - Modelo de la nube para la comparacion (uno chico y barato, y opcionalmente uno grande como referencia).

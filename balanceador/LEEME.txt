@@ -3,8 +3,10 @@ BALANCEADOR - Cluster Alan
 
 Corre en el equipo coordinador: el servidor Ubuntu "alan-balanceador"
 (100.81.231.29, direccion en cluster.json), como servicio de systemd.
-Sin dependencias: no hace falta "npm install", solo Node.js 22.13 o superior
-(trae SQLite incluido, modulo node:sqlite).
+Aplicacion Express (unica dependencia) con SQLite nativo de Node.js (node:sqlite):
+hace falta Node.js 22.13 o superior. Las dependencias se instalan solas la primera vez
+que se inicia (npm ci). Despues de un "git pull" que cambie package-lock.json:
+"npm ci --omit=dev" en balanceador/.
 
 USAR
   Iniciar:  en el servidor arranca solo (ver SERVIDOR LINUX).
@@ -31,6 +33,7 @@ SERVIDOR LINUX (Ubuntu, servicio de systemd)
     4. Firewall, si ufw esta activo (puerto 3000 solo para Tailscale):
          sudo ufw allow from 100.64.0.0/10 to any port 3000 proto tcp
   Uso diario:
+    git pull && (cd balanceador && npm ci --omit=dev)
     sudo systemctl restart alan-balanceador     (despues de un git pull)
     systemctl status alan-balanceador
     journalctl -u alan-balanceador -f           (log en vivo)
@@ -131,27 +134,49 @@ PROBAR SIN GPU
   balanceador real (cada uno en otra ventana):
   node pruebas/nodo-simulado.js --id sim1 --puerto 18081 --tps 40 --paralelo 2
 
-CARPETAS
-  servidor.js               entrada y rutas HTTP
-  src/registro.js           lista de nodos por latidos, eventos
-  src/balanceo.js           peso, carga relativa, eleccion de nodo, cola
-  src/inferencia.js         consulta a llama-server en streaming y reintento
-  src/auth.js               usuarios, contrasenas y sesion
-  src/conversaciones.js     conversaciones guardadas por usuario
-  src/alan.js               arma el pedido con la personalidad de Alan
-  src/consultas.js          registro de consultas y resumen de consumo
-  src/metricas.js           muestras en el tiempo para los graficos
-  src/db.js                 base SQLite: abre, esquema y migraciones
-  src/config.js             lee cluster.json, config/balanceador.json y .env
-  config/balanceador.json   tiempos de espera, tamano de la cola (explicados en src/config.js)
-  config/alan.json          personalidad de Alan
-  scripts/semilla.js        usuarios y conversaciones de ejemplo
-  scripts/migrar-json.js    importa los datos de la version anterior (JSON)
-  .env.ejemplo              modelo del .env (ruta de la base)
-  publico/                  paginas, estilos.css (colores y medidas en variables) y js/
-  pruebas/                  nodo simulado y pruebas automaticas
+CARPETAS (aplicacion Express por capas)
+  servidor.js                 entrada: prepara la base, abre el puerto, apaga ordenado
+  src/app.js                  arma la app: cabeceras, /api, paginas, errores
+  src/routes/                 que URL va a que controlador
+    index.js                  todas las rutas de la API, en orden (latido, origen, sesion)
+    nodos.routes.js           POST /api/nodos/latido
+    sesion.routes.js          login, logout, sesion
+    conversaciones.routes.js  conversaciones y mensajes
+    monitoreo.routes.js       estado y consumo
+  src/controllers/            leen el pedido, llaman a los servicios, arman la respuesta
+    nodos.controller.js       latido
+    sesion.controller.js      login (con freno a intentos fallidos), logout, sesion
+    conversaciones.controller.js  listar, crear, leer, eliminar
+    mensajes.controller.js    mensaje nuevo y respuesta de Alan por SSE
+    monitoreo.controller.js   /api/estado y /api/consumo
+  src/services/               la logica, sin HTTP
+    registro.service.js       lista de nodos por latidos, eventos, rechazos
+    balanceo.service.js       peso, carga relativa, eleccion de nodo, cola
+    inferencia.service.js     consulta a llama-server en streaming y reintento
+    metricas.service.js       muestras en el tiempo para los graficos
+    auth.service.js           contrasenas (scrypt) y cookie de sesion firmada
+    alan.service.js           arma el pedido con la personalidad de Alan y recorta el historial
+    conversaciones.service.js titulo, documento adjunto, lo que ve el navegador
+    consultas.service.js      registro de consultas (y las ultimas en memoria)
+    respuestas.service.js     respuestas generandose ahora (una por conversacion)
+  src/models/                 acceso a la base, una tabla (o dos) por archivo
+    usuario.model.js  conversacion.model.js  consulta.model.js  nodo.model.js  ajustes.model.js
+  src/db/conexion.js          conexion SQLite, esquema y migraciones
+  src/middlewares/            seguridad (cabeceras y CSP), sesion, origen, json,
+                              estaticos (publico/ con sesion) y errores
+  src/utils/                  log y ErrorHttp
+  src/config.js               lee cluster.json, config/balanceador.json y .env
+  config/balanceador.json     tiempos de espera, tamano de la cola (explicados en src/config.js)
+  config/alan.json            personalidad de Alan
+  scripts/semilla.js          usuarios y conversaciones de ejemplo
+  scripts/migrar-json.js      importa los datos de la version anterior (JSON)
+  .env.ejemplo                modelo del .env (ruta de la base)
+  publico/                    paginas, estilos.css (colores y medidas en variables) y js/
+  pruebas/                    nodo simulado y pruebas automaticas
+
+  Para agregar una ruta: el controlador en src/controllers/, la ruta en src/routes/ (y, si
+  es un grupo nuevo, montarlo en src/routes/index.js). El SQL va en src/models/.
 
 FALTA (ver docs/avance.md)
-  Herramientas de carga y de comparacion con la nube (evaluacion/).
   Los graficos de hardware de /nodos.html se llenan cuando cada nodo corre el
   agente 1.1.0 o posterior (git pull y volver a abrir iniciar-nodo.bat).

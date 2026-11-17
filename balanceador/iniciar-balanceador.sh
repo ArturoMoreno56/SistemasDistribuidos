@@ -13,5 +13,12 @@ if (( mayor < 22 || (mayor == 22 && menor < 13) )); then
   exit 1
 fi
 
+# La primera vez (o despues de un git pull que cambio package-lock.json) se instalan las
+# dependencias (Express). "npm ci" instala exactamente las versiones del package-lock.json.
+if [[ ! -d node_modules/express ]]; then
+  echo "Instalando dependencias del balanceador..."
+  npm ci --omit=dev
+fi
+
 # SQLite viene con Node.js (node:sqlite) y todavia figura como experimental: se oculta el aviso.
 exec node --disable-warning=ExperimentalWarning servidor.js

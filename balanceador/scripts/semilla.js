@@ -14,8 +14,8 @@
  */
 
 const cfg = require('../src/config');
-const auth = require('../src/auth');
-const conversaciones = require('../src/conversaciones');
+const auth = require('../src/services/auth.service');
+const conversacionModel = require('../src/models/conversacion.model');
 
 const USUARIOS = [
   { usuario: 'arturo', nombre: 'Arturo', clave: 'arturo123' },
@@ -88,7 +88,7 @@ function crearEjemplos(usuario) {
       mensajes.push({ rol: 'usuario', texto: pregunta, fecha: new Date(inicio + i * 120000).toISOString() });
       mensajes.push({ rol: 'asistente', texto: respuesta, fecha: new Date(inicio + i * 120000 + 8000).toISOString(), ejemplo: true });
     });
-    conversaciones.crear(usuario, { titulo: ejemplo.titulo, creada: new Date(inicio).toISOString(), mensajes });
+    conversacionModel.crear(usuario, { titulo: ejemplo.titulo, creada: new Date(inicio).toISOString(), mensajes });
   });
 }
 

@@ -6,7 +6,7 @@
  * los agrega al principio de cada consulta; el navegador nunca los envia ni los puede cambiar.
  */
 
-const cfg = require('./config');
+const cfg = require('../config');
 
 // Para recortar el historial se cuenta de mas (3 caracteres por token en vez de 4): es
 // preferible mandar un mensaje viejo menos que pasarse del contexto del modelo.

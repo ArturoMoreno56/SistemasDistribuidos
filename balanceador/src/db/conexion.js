@@ -24,8 +24,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const cfg = require('./config');
-const { log } = require('./log');
+const cfg = require('../config');
+const { log } = require('../utils/log');
 
 let sqlite;
 try {

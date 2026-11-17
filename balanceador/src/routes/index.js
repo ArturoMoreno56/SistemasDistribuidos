@@ -1,0 +1,38 @@
+'use strict';
+/*
+ * Todas las rutas de la API, bajo /api:
+ *
+ *   POST   /api/nodos/latido                   los nodos se anuncian aca cada 3 s (sin sesion)
+ *   POST   /api/login                          { usuario, clave } -> cookie de sesion
+ *   POST   /api/logout
+ *   GET    /api/sesion                         quien esta conectado y los limites de la web
+ *   GET    /api/conversaciones                 conversaciones del usuario
+ *   POST   /api/conversaciones                 crea una conversacion vacia
+ *   GET    /api/conversaciones/:id             mensajes de una conversacion
+ *   DELETE /api/conversaciones/:id
+ *   POST   /api/conversaciones/:id/mensajes    { texto, adjunto? } o { reintentar: true } -> Alan (SSE)
+ *   GET    /api/estado                         nodos, cola, eventos, consultas y muestras (monitoreo)
+ *   GET    /api/consumo?desde=<ms>             tokens por usuario y por nodo, y ultimas consultas
+ *
+ * El orden importa: el latido va antes del control de origen y de sesion; despues, todo lo
+ * que cambia datos tiene que venir de la propia web, y todo salvo login/logout pide sesion.
+ */
+
+const { Router } = require('express');
+const { sinCache } = require('../middlewares/seguridad');
+const { mismoOrigen } = require('../middlewares/origen');
+const { requiereSesion } = require('../middlewares/sesion');
+const { apiNoEncontrada } = require('../middlewares/errores');
+
+const router = Router();
+
+router.use(sinCache);
+router.use('/nodos', require('./nodos.routes'));
+router.use(mismoOrigen);
+router.use('/', require('./sesion.routes'));
+router.use(requiereSesion);
+router.use('/conversaciones', require('./conversaciones.routes'));
+router.use('/', require('./monitoreo.routes'));
+router.use(apiNoEncontrada);
+
+module.exports = router;

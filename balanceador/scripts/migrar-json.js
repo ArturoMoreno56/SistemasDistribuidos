@@ -16,9 +16,9 @@
 const fs = require('fs');
 const path = require('path');
 const cfg = require('../src/config');
-const { sql, transaccion } = require('../src/db');
-const consultas = require('../src/consultas');
-const { log } = require('../src/log');
+const { sql, transaccion } = require('../src/db/conexion');
+const consultaModel = require('../src/models/consulta.model');
+const { log } = require('../src/utils/log');
 
 const leerJson = (ruta) => JSON.parse(fs.readFileSync(ruta, 'utf8'));
 const ID_VALIDO = /^[a-f0-9]{16}$/;
@@ -65,7 +65,7 @@ function migrar(dir = cfg.dirDatosJson) {
         try {
           const c = JSON.parse(linea);
           if (!c || !Number.isFinite(Date.parse(c.fecha)) || typeof c.usuario !== 'string' || typeof c.resultado !== 'string') throw new Error();
-          consultas.insertar(c);
+          consultaModel.insertar(c);
           cuenta.consultas++;
         } catch { cuenta.danadas++; }
       }

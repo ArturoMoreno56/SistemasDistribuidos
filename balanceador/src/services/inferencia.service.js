@@ -11,11 +11,11 @@
  */
 
 const http = require('http');
-const cfg = require('./config');
-const registro = require('./registro');
-const balanceo = require('./balanceo');
-const metricas = require('./metricas');
-const { log } = require('./log');
+const cfg = require('../config');
+const registro = require('./registro.service');
+const balanceo = require('./balanceo.service');
+const metricas = require('./metricas.service');
+const { log } = require('../utils/log');
 
 // Una conexion nueva por consulta: reusar conexiones contra un nodo que se reinicio
 // daria fallos falsos.

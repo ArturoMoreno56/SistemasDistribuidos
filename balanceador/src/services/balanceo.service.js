@@ -14,8 +14,8 @@
  * Con la cola llena se rechaza (HTTP 503 "ocupado"): contrapresion.
  */
 
-const cfg = require('./config');
-const registro = require('./registro');
+const cfg = require('../config');
+const registro = require('./registro.service');
 
 class ErrorBalanceo extends Error {
   constructor(codigo, mensaje) { super(mensaje); this.codigo = codigo; }

@@ -1,6 +1,8 @@
 'use strict';
 /*
- * Conversaciones de cada usuario (RF-03, RF-07, RF-08, RF-09), en la base SQLite.
+ * Modelo de las tablas "conversaciones" y "mensajes" (RF-03, RF-07, RF-08, RF-09).
+ * Solo acceso a datos; las reglas (titulo, documento adjunto, que ve el navegador) estan en
+ * services/conversaciones.service.js.
  *
  *   conversaciones (id, usuario, titulo, creada, actualizada)
  *   mensajes       (conversacion, orden, rol, texto, fecha, datos)
@@ -12,16 +14,11 @@
  */
 
 const crypto = require('crypto');
-const { sql, transaccion } = require('./db');
+const { sql, transaccion } = require('../db/conexion');
 
 const ID_VALIDO = /^[a-f0-9]{16}$/;
 const TITULO_SIN_MENSAJES = 'Conversación nueva';
 const CAMPOS_PROPIOS = new Set(['rol', 'texto', 'fecha']);
-
-function tituloDesde(texto) {
-  const limpio = texto.replace(/\s+/g, ' ').trim();
-  return limpio.length > 60 ? `${limpio.slice(0, 57).trimEnd()}...` : limpio;
-}
 
 function resumen(c) {
   return { id: c.id, titulo: c.titulo, creada: c.creada, actualizada: c.actualizada, mensajes: c.mensajes.length };
@@ -105,22 +102,4 @@ function eliminar(usuario, id) {
   return sql('DELETE FROM conversaciones WHERE id = ? AND usuario = ?').run(id, usuario).changes > 0;
 }
 
-// Agrega el mensaje del usuario. El primero le da el titulo a la conversacion (si solo trae un
-// documento, el nombre del documento). "adjunto" ({ nombre, caracteres, texto }) va en "datos".
-function agregarMensajeUsuario(conversacion, texto, adjunto) {
-  if (!conversacion.mensajes.some((m) => m.rol === 'usuario')) conversacion.titulo = tituloDesde(texto || (adjunto ? adjunto.nombre : ''));
-  const mensaje = { rol: 'usuario', texto, fecha: new Date().toISOString() };
-  if (adjunto) mensaje.adjunto = adjunto;
-  conversacion.mensajes.push(mensaje);
-}
-
-// Para el navegador: del documento adjunto basta el nombre y el largo, no hace falta el texto.
-function paraLaWeb(conversacion) {
-  return {
-    ...conversacion,
-    mensajes: conversacion.mensajes.map((m) => (m.adjunto
-      ? { ...m, adjunto: { nombre: m.adjunto.nombre, caracteres: m.adjunto.caracteres } } : m)),
-  };
-}
-
-module.exports = { leer, listar, guardar, crear, eliminar, agregarMensajeUsuario, paraLaWeb, resumen };
+module.exports = { TITULO_SIN_MENSAJES, leer, listar, guardar, crear, eliminar, resumen };
