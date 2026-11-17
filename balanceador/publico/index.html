@@ -142,8 +142,43 @@
     </div>
   </dialog>
 
+  <!-- Vista previa y descarga de un archivo hecho con lo que escribio Alan (js/archivos.js) -->
+  <dialog class="dialogo dialogo-archivo" id="dialogo-archivo" aria-labelledby="archivo-titulo">
+    <h2 id="archivo-titulo">Descargar archivo</h2>
+    <div class="archivo-opciones">
+      <div class="campo archivo-campo-nombre">
+        <label for="archivo-nombre">Nombre del archivo</label>
+        <div class="archivo-nombre">
+          <input type="text" id="archivo-nombre" autocomplete="off" spellcheck="false" aria-describedby="archivo-error">
+          <span class="archivo-ext" id="archivo-ext"></span>
+        </div>
+      </div>
+      <div class="campo" id="archivo-formatos" role="radiogroup" aria-labelledby="rotulo-formato">
+        <span class="rotulo" id="rotulo-formato">Formato</span>
+        <div class="segmentos">
+          <label><input type="radio" name="formato" value="docx" checked><span>Word</span></label>
+          <label><input type="radio" name="formato" value="pdf"><span>PDF</span></label>
+          <label><input type="radio" name="formato" value="md"><span>Markdown</span></label>
+          <label><input type="radio" name="formato" value="txt"><span>Texto</span></label>
+        </div>
+      </div>
+    </div>
+    <p class="rotulo archivo-rotulo-vista" id="rotulo-vista">Vista previa</p>
+    <div class="archivo-vista" id="archivo-vista" tabindex="0" role="region" aria-labelledby="rotulo-vista"></div>
+    <p class="archivo-nota" id="archivo-nota" hidden></p>
+    <p class="campo-error" id="archivo-error" role="alert" hidden></p>
+    <div class="dialogo-acciones">
+      <button type="button" class="boton boton-secundario" id="archivo-cancelar">Cancelar</button>
+      <button type="button" class="boton boton-primario" id="archivo-descargar">Descargar archivo</button>
+    </div>
+  </dialog>
+
+  <!-- Lo que se imprime al elegir PDF (el resto de la pagina se oculta al imprimir) -->
+  <div class="impresion" id="impresion" hidden></div>
+
   <script src="/js/comun.js" defer></script>
   <script src="/js/documentos.js" defer></script>
+  <script src="/js/archivos.js" defer></script>
   <script src="/js/chat.js" defer></script>
 </body>
 </html>

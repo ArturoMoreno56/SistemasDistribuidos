@@ -2,6 +2,13 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 17/11/2026 (noche) - Crear archivos desde el chat
+
+- Cada bloque de codigo tiene un boton para descargarlo como archivo (`calculadora.py`, `index.html`, ...) y cada respuesta uno para guardarla como documento: Word (.docx), PDF, Markdown o texto. Antes de descargar se abre una vista previa con el nombre (editable) y el formato.
+- Todo en el navegador, sin dependencias: `publico/js/archivos.js` arma el .docx (zip sin comprimir con el XML minimo de Word: titulos, parrafos, listas, negrita, cursiva y codigo). El PDF usa la impresion del navegador con estilos de impresion propios. Los nodos y el balanceador no cambian.
+- Prompt de Alan: nunca decir que no puede crear archivos; el codigo en un bloque con el nombre junto al lenguaje (`` ```python calculadora.py ``), los documentos con titulos y listas fuera de un bloque.
+- Probado en Edge sin ventana con un nodo falso: nombre del archivo tomado del bloque, descarga de .py, .docx y .txt, PDF de una pagina, 375 px y tema oscuro sin desbordes, sin errores en la consola. Word abre el .docx generado. 37 pruebas del balanceador bien.
+
 ## 17/11/2026 (tarde) - Prueba de carga con los 3 nodos reales
 
 Los tres nodos conectados con contexto 8192: 5060 Ti (85,6 t/s, 4 slots), RX 9060 XT (38,4 t/s, 4 slots, Vulkan) y RTX 3060 de Guillermo (64,2 t/s, 4 slots). `node carga.js --usuarios 12 --consultas 3` con 2 y con 3 nodos:

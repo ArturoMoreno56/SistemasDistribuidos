@@ -9,6 +9,7 @@
  *   2. Base                            6. Monitoreo y consumo
  *   3. Controles                       7. Dialogo
  *   4. Barra superior y acceso         8. Pantallas angostas y movimiento reducido
+ *                                      9. Impresion
  */
 
 /* ---------- 1. Variables ---------- */
@@ -696,6 +697,15 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .copiar-codigo .icono-listo { display: none; }
 .copiar-codigo.copiado .icono-copiar { display: none; }
 .copiar-codigo.copiado .icono-listo { display: block; color: var(--acento); }
+.bloque-codigo-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bloque-codigo-acciones { display: inline-flex; flex: none; }
+.bloque-codigo-acciones .con-pista:not(:last-child) .boton-icono { border-radius: 0; }
+/* Debajo de la respuesta: guardarla como documento y la nota */
+.mensaje-acciones { display: flex; align-items: center; gap: var(--e2); margin-left: calc(-1 * var(--e3)); }
+.mensaje-acciones .mensaje-meta:first-child { margin-left: var(--e3); }
+.mensaje-acciones .boton-icono { color: var(--tinta-tenue); }
+.mensaje-acciones .boton-icono:hover { color: var(--tinta); }
+.mensaje-acciones .con-pista:has(> [hidden]) { display: none; }
 
 /* ---------- 6. Monitoreo y consumo (paginas de analisis) ---------- */
 .pagina {
@@ -799,6 +809,36 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .dialogo .campo-error { color: var(--peligro); }
 .dialogo-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--e3); margin-top: var(--e6); }
 
+/* Vista previa y descarga de un archivo */
+.dialogo-archivo { display: none; width: min(100% - 32px, 720px); max-height: calc(100dvh - 32px); }
+.dialogo-archivo[open] { display: flex; flex-direction: column; }
+.archivo-opciones { display: flex; flex-wrap: wrap; align-items: end; gap: var(--e4); margin-top: var(--e4); }
+.archivo-campo-nombre { flex: 1 1 240px; min-width: 0; }
+.archivo-nombre { display: flex; align-items: center; gap: var(--e2); }
+.archivo-nombre input { min-width: 0; font-family: var(--fuente-mono); font-size: var(--texto-secundario); }
+.archivo-ext { flex: none; color: var(--tinta-suave); font-family: var(--fuente-mono); font-size: var(--texto-secundario); }
+.archivo-ext[hidden] { display: none; }
+.dialogo .archivo-rotulo-vista { margin-top: var(--e4); color: var(--tinta); }
+.archivo-vista {
+  flex: 1 1 auto;
+  min-height: 160px;
+  max-height: 50vh;
+  margin-top: var(--e1);
+  overflow: auto;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--radio);
+  background: var(--superficie-hundida);
+}
+.archivo-vista > pre { margin: 0; padding: var(--e4); font-family: var(--fuente-mono); font-size: var(--texto-secundario); white-space: pre; }
+/* Word y PDF: el texto se ve como en una hoja */
+.archivo-vista-hoja { padding: var(--e6); background: var(--superficie-alta); }
+.archivo-vista-hoja .prosa { max-width: var(--prosa); }
+.dialogo .archivo-nota { color: var(--tinta-tenue); font-size: var(--texto-meta); }
+/* Los cuatro formatos ocupan el ancho que haya, para que entren en el telefono */
+.dialogo-archivo .segmentos { display: flex; }
+.dialogo-archivo .segmentos label { flex: 1 1 auto; }
+.dialogo-archivo .segmentos span { flex: 1; justify-content: center; padding: 0 var(--e3); }
+
 /* ---------- 7b. Movimiento ----------
    Solo se anima "transform", "opacity" y colores, con las duraciones de las variables.
    Quien pide menos movimiento en su sistema ve todo sin animar: cada estado tiene ademas
@@ -870,4 +910,22 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .acceso-tarjeta { padding: var(--e6); }
   .dialogo-acciones .boton { flex: 1; }
+  #archivo-formatos { flex-basis: 100%; }
+  .dialogo-archivo { padding: var(--e4); }
+  .dialogo-archivo .dialogo-acciones { flex-direction: column-reverse; }
+  .archivo-vista-hoja { padding: var(--e4); }
+}
+
+/* ---------- 9. Impresion (respuesta guardada como PDF) ----------
+   Solo se imprime el documento armado en #impresion, en negro sobre blanco. */
+.impresion[hidden] { display: none; }
+@media print {
+  body.imprimiendo { display: block; height: auto; min-height: 0; overflow: visible; background: #fff; color: #000; }
+  body.imprimiendo > :not(.impresion) { display: none !important; }
+  body.imprimiendo .impresion { display: block; font-size: 11pt; line-height: 1.5; }
+  .impresion .prosa code, .impresion .bloque-codigo { background: #f3f1ec; color: #000; }
+  .impresion .bloque-codigo { break-inside: avoid; border-color: #ccc; }
+  .impresion .bloque-codigo-cabecera { color: #444; border-color: #ccc; padding: 2pt 8pt; }
+  .impresion pre { white-space: pre-wrap; }
+  .impresion h4 { break-after: avoid; }
 }

@@ -94,14 +94,24 @@
   const TRAZOS_LISTO = ['M4.75 10.5l3.5 3.5 7-8'];
   const TRAZOS_DOCUMENTO = ['M5.75 2.75h5.5l3 3v11.5h-8.5z', 'M11.25 2.75v3h3'];
 
-  // Bloque de codigo: el lenguaje (si el modelo lo indico) y un boton para copiarlo.
-  function bloqueCodigo(lenguaje, codigo) {
-    const boton = crear('button', { type: 'button', clase: 'boton boton-discreto boton-icono copiar-codigo', 'aria-label': 'Copiar código' },
+  const TRAZOS_DESCARGAR = ['M10 3.75v9', 'M6.25 9.25L10 13l3.75-3.75', 'M4.25 16.25h11.5'];
+
+  const conPista = (boton, texto, clasePista = 'pista-derecha') =>
+    crear('span', { clase: 'con-pista' }, boton, crear('span', { clase: `pista ${clasePista}`, 'aria-hidden': 'true', texto }));
+
+  // Bloque de codigo: el lenguaje (si el modelo lo indico), y botones para copiarlo y para
+  // guardarlo como archivo. "nombre" es el nombre de archivo que le corresponde.
+  function bloqueCodigo(lenguaje, codigo, nombre) {
+    const copiar = crear('button', { type: 'button', clase: 'boton boton-discreto boton-icono copiar-codigo', 'aria-label': 'Copiar código' },
       icono(TRAZOS_COPIAR, 'icono-copiar'), icono(TRAZOS_LISTO, 'icono-listo'));
-    return crear('div', { clase: 'bloque-codigo' },
+    const guardar = crear('button', { type: 'button', clase: 'boton boton-discreto boton-icono descargar-codigo', 'aria-label': `Descargar ${nombre}` },
+      icono(TRAZOS_DESCARGAR));
+    return crear('div', { clase: 'bloque-codigo', 'data-nombre': nombre, 'data-lenguaje': lenguaje || '' },
       crear('div', { clase: 'bloque-codigo-cabecera' },
-        crear('span', { texto: lenguaje || 'código' }),
-        crear('span', { clase: 'con-pista' }, boton, crear('span', { clase: 'pista pista-derecha', 'aria-hidden': 'true', texto: 'Copiar código' }))),
+        crear('span', { clase: 'bloque-codigo-nombre', texto: nombre && !/^codigo\./.test(nombre) ? nombre : (lenguaje || 'código') }),
+        crear('span', { clase: 'bloque-codigo-acciones' },
+          conPista(guardar, 'Descargar archivo'),
+          conPista(copiar, 'Copiar código'))),
       crear('pre', null, crear('code', { texto: codigo })));
   }
 
@@ -166,10 +176,12 @@
       if (/^\s*```/.test(linea)) {
         cerrarParrafo();
         lista = null;
-        const lenguaje = (/^\s*```\s*([^\s`]*)/.exec(linea) || [])[1] || '';
+        // ```python calculadora.py: lenguaje y, si Alan lo puso, el nombre del archivo
+        const [, lenguaje = '', indicado = ''] = /^\s*```\s*([^\s`]*)\s*([^\s`]*)/.exec(linea) || [];
+        const nombre = window.Alan.archivos.nombreDeCodigo(lenguaje, indicado, lineas.slice(Math.max(0, i - 3), i).join('\n'));
         const codigo = [];
         for (i++; i < lineas.length && !/^\s*```/.test(lineas[i]); i++) codigo.push(lineas[i]);
-        fragmento.append(bloqueCodigo(lenguaje, codigo.join('\n')));
+        fragmento.append(bloqueCodigo(lenguaje, codigo.join('\n'), nombre));
         continue;
       }
       if (!linea.trim()) { cerrarParrafo(); continue; } // una linea en blanco no corta la lista
@@ -219,13 +231,22 @@
     return raiz;
   }
 
+  // Respuesta de Alan. Abajo, la nota y el boton para guardarla como documento (se ve cuando
+  // la respuesta termino y tiene texto).
+  const textoDe = new WeakMap(); // respuesta de Alan (article) -> su texto en Markdown
   function mensajeAlan(m) {
     const texto = crear('div', { clase: 'prosa' }, conFormato(m.texto || ''));
     const meta = crear('p', { clase: 'mensaje-meta', texto: metaDe(m) });
     meta.hidden = !meta.textContent;
+    const guardar = crear('button', { type: 'button', clase: 'boton boton-discreto boton-icono descargar-respuesta', 'aria-label': 'Descargar respuesta como documento' },
+      icono(TRAZOS_DESCARGAR));
+    const acciones = crear('div', { clase: 'mensaje-acciones' }, conPista(guardar, 'Descargar como documento', ''), meta);
+    acciones.hidden = !(m.texto || '').trim() && meta.hidden;
+    guardar.hidden = !(m.texto || '').trim();
     const raiz = crear('article', { clase: 'mensaje mensaje-alan' },
-      crear('h3', { clase: 'mensaje-autor', texto: estado.asistente }), texto, meta);
-    return { raiz, texto, meta };
+      crear('h3', { clase: 'mensaje-autor', texto: estado.asistente }), texto, acciones);
+    textoDe.set(raiz, m.texto || '');
+    return { raiz, texto, meta, acciones, guardar };
   }
 
   function aviso(texto, etiqueta, accion) {
@@ -529,6 +550,9 @@
         pintar();
         vista.meta.textContent = metaDe(mensaje);
         vista.meta.hidden = !vista.meta.textContent;
+        textoDe.set(vista.raiz, texto);
+        vista.guardar.hidden = !texto.trim();
+        vista.acciones.hidden = vista.guardar.hidden && vista.meta.hidden;
         ui.titulo.textContent = conversacion.titulo;
       } else {
         await refrescar(id);
@@ -794,6 +818,163 @@
       if (pista) pista.textContent = 'Copiar código';
     }, 2000);
   });
+
+  // ---------- Archivos: vista previa y descarga (js/archivos.js) ----------
+  // Dos casos: un bloque de codigo (se guarda tal cual, con su extension) o una respuesta
+  // entera (Word, PDF, Markdown o texto). Antes de descargar se ve como va a quedar.
+  const archivo = {
+    dialogo: $('dialogo-archivo'),
+    titulo: $('archivo-titulo'),
+    nombre: $('archivo-nombre'),
+    ext: $('archivo-ext'),
+    formatos: $('archivo-formatos'),
+    vista: $('archivo-vista'),
+    nota: $('archivo-nota'),
+    error: $('archivo-error'),
+    cancelar: $('archivo-cancelar'),
+    descargar: $('archivo-descargar'),
+    impresion: $('impresion'),
+    actual: null, // { tipo: 'codigo', contenido, lenguaje } o { tipo: 'respuesta', contenido }
+    origen: null, // boton que abrio el dialogo, para devolverle el foco
+  };
+  const EXT_FORMATO = { docx: '.docx', pdf: '.pdf', md: '.md', txt: '.txt' };
+  const formatoElegido = () => archivo.formatos.querySelector('input:checked').value;
+
+  function pintarVistaPrevia() {
+    const a = archivo.actual;
+    if (!a) return;
+    archivo.vista.classList.remove('archivo-vista-hoja');
+    if (a.tipo === 'codigo') {
+      archivo.vista.replaceChildren(crear('pre', null, crear('code', { texto: a.contenido })));
+      archivo.nota.hidden = true;
+      return;
+    }
+    const formato = formatoElegido();
+    archivo.ext.textContent = EXT_FORMATO[formato];
+    archivo.descargar.textContent = formato === 'pdf' ? 'Imprimir o guardar PDF' : 'Descargar archivo';
+    if (formato === 'docx' || formato === 'pdf') {
+      archivo.vista.classList.add('archivo-vista-hoja');
+      archivo.vista.replaceChildren(crear('div', { clase: 'prosa' }, conFormato(a.contenido)));
+      archivo.vista.querySelectorAll('.bloque-codigo-acciones').forEach((b) => b.remove());
+    } else {
+      const texto = formato === 'txt' ? window.Alan.archivos.textoPlano(a.contenido) : a.contenido;
+      archivo.vista.replaceChildren(crear('pre', null, crear('code', { texto })));
+    }
+    archivo.nota.textContent = formato === 'pdf'
+      ? 'Se abre la impresión del navegador: elija «Guardar como PDF» como impresora.' : '';
+    archivo.nota.hidden = !archivo.nota.textContent;
+  }
+
+  function abrirArchivo(datos, origen) {
+    const { archivos } = window.Alan;
+    archivo.actual = datos;
+    archivo.origen = origen;
+    archivo.error.hidden = true;
+    archivo.nombre.removeAttribute('aria-invalid');
+    const esCodigo = datos.tipo === 'codigo';
+    archivo.titulo.textContent = esCodigo ? 'Descargar código' : 'Descargar respuesta';
+    archivo.formatos.hidden = esCodigo;
+    archivo.ext.hidden = esCodigo;
+    archivo.descargar.textContent = 'Descargar archivo';
+    archivo.nombre.value = esCodigo ? datos.nombre : archivos.nombreDeRespuesta(datos.contenido, estado.actual && estado.actual.titulo);
+    archivo.vista.scrollTop = 0;
+    pintarVistaPrevia();
+    archivo.dialogo.showModal();
+    archivo.nombre.focus();
+    // En el codigo se selecciona el nombre sin la extension, para escribir uno nuevo encima
+    const punto = archivo.nombre.value.lastIndexOf('.');
+    archivo.nombre.setSelectionRange(0, esCodigo && punto > 0 ? punto : archivo.nombre.value.length);
+  }
+
+  function cerrarArchivo() {
+    if (archivo.dialogo.open) archivo.dialogo.close();
+  }
+
+  // PDF: se imprime solo el documento (estilos de impresion en estilos.css) y el navegador
+  // ofrece "Guardar como PDF". El titulo de la pagina es el nombre que propone para el archivo.
+  function imprimir(contenido, nombre) {
+    archivo.impresion.replaceChildren(crear('div', { clase: 'prosa' }, conFormato(contenido)));
+    archivo.impresion.querySelectorAll('.bloque-codigo-acciones').forEach((b) => b.remove());
+    archivo.impresion.hidden = false;
+    const tituloPagina = document.title;
+    document.title = nombre;
+    document.body.classList.add('imprimiendo');
+    const limpiar = () => {
+      document.body.classList.remove('imprimiendo');
+      archivo.impresion.hidden = true;
+      archivo.impresion.replaceChildren();
+      document.title = tituloPagina;
+    };
+    window.addEventListener('afterprint', limpiar, { once: true });
+    window.print();
+  }
+
+  function descargarArchivo() {
+    const { archivos } = window.Alan;
+    const a = archivo.actual;
+    if (!a) return;
+    const escrito = archivo.nombre.value.trim();
+    if (!escrito) {
+      archivo.error.textContent = 'Escriba un nombre para el archivo.';
+      archivo.error.hidden = false;
+      archivo.nombre.setAttribute('aria-invalid', 'true');
+      archivo.nombre.focus();
+      return;
+    }
+    if (a.tipo === 'codigo') {
+      const nombre = archivos.limpiarNombre(/\.[a-z0-9]+$/i.test(escrito) || escrito === 'Dockerfile' ? escrito : `${escrito}.${archivos.extensionDe(a.lenguaje)}`, a.nombre);
+      archivos.descargar(a.contenido.endsWith('\n') ? a.contenido : `${a.contenido}\n`, nombre);
+      cerrarArchivo();
+      anunciar(`Archivo ${nombre} descargado.`);
+      return;
+    }
+    const formato = formatoElegido();
+    const ext = EXT_FORMATO[formato];
+    const base = archivos.limpiarNombre(escrito.toLowerCase().endsWith(ext) ? escrito.slice(0, -ext.length) : escrito, 'Respuesta de Alan');
+    cerrarArchivo();
+    if (formato === 'pdf') {
+      imprimir(a.contenido, base);
+      return;
+    }
+    const contenido = formato === 'docx' ? archivos.docx(a.contenido)
+      : formato === 'txt' ? archivos.textoPlano(a.contenido) : a.contenido;
+    archivos.descargar(contenido, base + ext);
+    anunciar(`Archivo ${base + ext} descargado.`);
+  }
+
+  ui.mensajes.addEventListener('click', (evento) => {
+    const codigo = evento.target.closest('.descargar-codigo');
+    if (codigo) {
+      const bloque = codigo.closest('.bloque-codigo');
+      abrirArchivo({ tipo: 'codigo', contenido: bloque.querySelector('pre code').textContent,
+        nombre: bloque.dataset.nombre, lenguaje: bloque.dataset.lenguaje }, codigo);
+      return;
+    }
+    const respuesta = evento.target.closest('.descargar-respuesta');
+    if (respuesta) abrirArchivo({ tipo: 'respuesta', contenido: textoDe.get(respuesta.closest('.mensaje-alan')) || '' }, respuesta);
+  });
+  archivo.formatos.addEventListener('change', pintarVistaPrevia);
+  archivo.nombre.addEventListener('input', () => {
+    if (archivo.error.hidden) return;
+    archivo.error.hidden = true;
+    archivo.nombre.removeAttribute('aria-invalid');
+  });
+  archivo.nombre.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Enter') { evento.preventDefault(); descargarArchivo(); }
+  });
+  archivo.descargar.addEventListener('click', descargarArchivo);
+  archivo.cancelar.addEventListener('click', cerrarArchivo);
+  archivo.dialogo.addEventListener('close', () => {
+    archivo.actual = null;
+    if (archivo.origen && archivo.origen.isConnected) archivo.origen.focus();
+    archivo.origen = null;
+  });
+  archivo.dialogo.addEventListener('click', (evento) => {
+    if (evento.target !== archivo.dialogo) return;
+    const r = archivo.dialogo.getBoundingClientRect();
+    if (evento.clientX < r.left || evento.clientX > r.right || evento.clientY < r.top || evento.clientY > r.bottom) cerrarArchivo();
+  });
+
   ui.caja.addEventListener('click', (evento) => {
     if (evento.target === ui.caja || evento.target.classList.contains('caja-pie')) ui.mensaje.focus();
   });

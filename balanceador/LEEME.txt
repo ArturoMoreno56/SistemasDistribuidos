@@ -55,6 +55,17 @@ DOCUMENTOS ADJUNTOS
   las preguntas siguientes aunque se recorten mensajes mas nuevos. Una consulta con
   documento pesa mas y el balanceo la manda al nodo con mas capacidad libre.
 
+CREAR ARCHIVOS (DESCARGAR LO QUE ESCRIBE ALAN)
+  Cada bloque de codigo tiene "Descargar archivo" (se guarda tal cual, con la extension de
+  su lenguaje) y cada respuesta tiene "Descargar como documento": Word (.docx), PDF
+  (impresion del navegador, "Guardar como PDF"), Markdown (.md) o texto (.txt). Antes de
+  descargar se abre una vista previa donde se puede cambiar el nombre y el formato.
+  Todo pasa en el navegador (publico/js/archivos.js: escritor propio de .docx, un zip
+  sin comprimir con el XML minimo de Word). El prompt de Alan (config/alan.json) le pide
+  poner el nombre del archivo junto al lenguaje (```python calculadora.py); si no lo pone,
+  se toma uno con esa extension del texto anterior, o "codigo.<ext>". Largo maximo de lo
+  que escribe Alan: maxTokens (700) de config/alan.json.
+
 USUARIOS DE PRUEBA
   La primera vez que arranca, el balanceador crea tres usuarios con
   conversaciones de ejemplo (scripts/semilla.js):
