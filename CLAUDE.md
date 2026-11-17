@@ -46,7 +46,7 @@ Principios que NO se negocian:
   - AMD: build Vulkan (`bin-win-vulkan-x64.zip`).
   - Plan B universal: Vulkan.
 - Modelo: `bartowski/Qwen2.5-7B-Instruct-GGUF`, archivo `Qwen2.5-7B-Instruct-Q4_K_M.gguf` (~4,7 GB). **Mismo archivo en todos los nodos**, verificado por sha256.
-- Contexto **por consulta = 4096 tokens en todos los nodos** (igual en todos, para que cualquier conversacion funcione en cualquier nodo). Lo que varia es `paralelo` (`-np`): 4 si VRAM >= 11 GB, si no 2. `-c` = 4096 x paralelo. Desde el agente 1.1.1 esa memoria es una sola cache compartida entre los slots (`--kv-unified`), con el mismo limite de 4096 por consulta (`--kv-unified-per-slot`).
+- Contexto **por consulta = 8192 tokens en todos los nodos** (era 4096 hasta el 17/11/2026; se subio para documentos adjuntos de hasta ~9 paginas) (igual en todos, para que cualquier conversacion funcione en cualquier nodo). Lo que varia es `paralelo` (`-np`): 4 si VRAM >= 11 GB, si no 2. `-c` = 4096 x paralelo. Desde el agente 1.1.1 esa memoria es una sola cache compartida entre los slots (`--kv-unified`), con el mismo limite de 4096 por consulta (`--kv-unified-per-slot`).
 - Puertos: llama-server **8080**, agente del nodo **8090**, balanceador **3000**.
 
 ## 4. Estado actual
@@ -82,7 +82,7 @@ Sin dependencias (solo modulos nativos de Node; no hay `npm install`). En el ser
 - `scripts/semilla.js`: crea en el primer arranque los usuarios `arturo`, `ariel` y `guillermo` (clave = usuario + `123`) con conversaciones de ejemplo.
 - `config/balanceador.json`: tiempos de espera y tamano de la cola (cada clave explicada en `src/config.js`).
 - `publico/`: `login.html`, `index.html` (chat), `nodos.html` (monitoreo), `consumo.html`, `estilos.css` (toda la estetica en variables, tema claro y oscuro) y `js/` (`comun.js`, `login.js`, `chat.js`, `nodos.js`, `consumo.js`). Perfil de diseno y decisiones de interfaz en `.ux-profile.md`: **leerlo antes de tocar la web**.
-- Documentos adjuntos en el chat (PDF, .docx, texto): el navegador saca el texto (`publico/js/documentos.js`; pdf.js 4.10.38 copiado en `publico/vendor/pdfjs/`, porque la politica de contenido no deja cargarlo de un CDN) y lo envia como `adjunto: { nombre, texto }`. El balanceador valida el largo (`maxCaracteresAdjunto`, 9000) y que entre en el contexto, lo guarda en `datos` y lo conserva en el historial (`src/alan.js`). Los nodos no cambian. Detalle en `balanceador/LEEME.txt`.
+- Documentos adjuntos en el chat (PDF, .docx, texto): el navegador saca el texto (`publico/js/documentos.js`; pdf.js 4.10.38 copiado en `publico/vendor/pdfjs/`, porque la politica de contenido no deja cargarlo de un CDN) y lo envia como `adjunto: { nombre, texto }`. El balanceador valida el largo (`maxCaracteresAdjunto`, 20000) y que entre en el contexto, lo guarda en `datos` y lo conserva en el historial (`src/alan.js`). Los nodos no cambian. Detalle en `balanceador/LEEME.txt`.
 - `pruebas/nodo-simulado.js` y `pruebas/probar-balanceador.js`: 37 pruebas automaticas con nodos simulados (`node pruebas/probar-balanceador.js`, usa el puerto 3999 y una base temporal; definen `ALAN_DB`, que gana sobre el `.env`, asi nunca tocan la base real). **Correrlas despues de cada cambio en el balanceador.**
 
 Respuesta de `POST /api/conversaciones/<id>/mensajes` al navegador, por SSE con eventos propios (no se reenvia el formato de llama-server): `{tipo:"inicio",nodo,numero,gpu}`, `{tipo:"texto",texto}`, `{tipo:"fin",nodo,numero,gpu,tokensEntrada,tokensSalida,tokensPorSegundo,msPrimerToken,msTotal,intentos,titulo}`, `{tipo:"error",codigo,mensaje}`. La respuesta HTTP empieza recien con el primer token: antes de eso los errores son codigos normales (503 `ocupado` / `sin_nodos`, 400 `consulta_invalida`). El chat no muestra que nodo respondio (decision del grupo); eso se ve en Nodos y Consumo.
@@ -119,7 +119,7 @@ POST http://<balanceador>:3000/api/nodos/latido
   "vramMB": 16311,
   "modelo": "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
   "llamaTag": "b11714",
-  "contextoPorConsulta": 4096,
+  "contextoPorConsulta": 8192,
   "paralelo": 4,
   "tokensPorSegundo": 85.3,
   "estado": "cargando | listo | sin_respuesta | caido",
@@ -261,7 +261,7 @@ No funcionales: RNF-01 sigue con nodos caidos; RNF-02 baja en <= 10 s; RNF-03 al
 
 - Mantener la solucion minima y confiable: MVP, no producto completo. Ante la duda, la opcion mas simple.
 - No agregar dependencias sin necesidad clara; preferir modulos nativos de Node.
-- No cambiar las versiones fijas (llama.cpp b11714, modelo, contexto 4096) en un solo lugar: tienen que ser iguales en todos los nodos.
+- No cambiar las versiones fijas (llama.cpp b11714, modelo, contexto 8192) en un solo lugar: tienen que ser iguales en todos los nodos.
 - Todo lo que se pueda probar sin GPU, probarlo con un llama-server simulado (un servidor HTTP que imite `/health` y `/v1/chat/completions` con SSE).
 - Codigo, mensajes y textos de la interfaz en espanol.
 

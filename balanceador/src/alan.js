@@ -31,7 +31,7 @@ function entraEnContexto(nombreUsuario, mensaje) {
 
 /*
  * Arma los mensajes que se envian al nodo: prompt de sistema + historial.
- * Si la conversacion no entra en el contexto (4096 tokens, igual en todos los nodos), se
+ * Si la conversacion no entra en el contexto (contextoPorConsulta de cluster.json, igual en todos los nodos), se
  * dejan afuera los mensajes mas viejos. El ultimo mensaje siempre va. El documento adjunto
  * mas reciente tambien se conserva mientras entre: las preguntas que siguen suelen ser
  * sobre el, aunque ya haya mensajes mas nuevos.

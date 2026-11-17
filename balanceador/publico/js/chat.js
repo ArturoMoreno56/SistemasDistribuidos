@@ -14,7 +14,7 @@
  *
  * Documento adjunto: el usuario elige (o arrastra) un PDF, Word o texto; documentos.js saca el
  * texto en el navegador y se envia junto con el mensaje como { nombre, texto }. El balanceador
- * revisa que entre en el contexto de 4096 tokens.
+ * revisa que entre en el contexto de una consulta.
  */
 (() => {
   const { $, crear, api, errorDe, ErrorApi, SIN_CONEXION, iniciarPagina, fechaCorta, leerVariable } = window.Alan;
@@ -37,7 +37,7 @@
     adjunto: null,      // documento elegido y todavia no enviado: { nombre, texto, paginas }
     leyendo: 0,         // numero de la lectura de documento en curso (para descartar una vieja)
     leyendoNombre: null, // nombre del archivo que se esta leyendo
-    limites: { maxCaracteresAdjunto: 9000 }, // lo reemplaza lo que diga /api/sesion
+    limites: { maxCaracteresAdjunto: 20000 }, // lo reemplaza lo que diga /api/sesion
   };
 
   const ui = {
@@ -64,6 +64,8 @@
     adjuntoNombre: $('adjunto-nombre'),
     adjuntoMeta: $('adjunto-meta'),
     quitarAdjunto: $('quitar-adjunto'),
+    caja: document.querySelector('.caja-mensaje'),
+    pistaEnviar: $('pista-enviar'),
     anuncio: $('anuncio'),
     dialogo: $('dialogo-eliminar'),
     dialogoTitulo: $('dialogo-titulo'),
@@ -76,6 +78,49 @@
   const pausa = (ms) => new Promise((resolver) => setTimeout(resolver, ms));
   const idActual = () => (estado.actual ? estado.actual.id : null);
   function anunciar(texto) { ui.anuncio.textContent = texto; }
+
+  // ---------- Iconos ----------
+  const SVG = 'http://www.w3.org/2000/svg';
+  // trazos: lista de "d" de <path>. Trazo de 1,5 px, 20x20, currentColor (perfil de diseno).
+  function icono(trazos, clase = '') {
+    const svg = document.createElementNS(SVG, 'svg');
+    for (const [k, v] of Object.entries({ class: `icono ${clase}`.trim(), width: 20, height: 20, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor',
+      'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
+    for (const d of trazos) { const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); svg.append(p); }
+    return svg;
+  }
+  const TRAZOS_COPIAR = ['M7.25 7.25h8v9h-8z', 'M12.75 7.25v-3.5h-8v9h2.5'];
+  const TRAZOS_LISTO = ['M4.75 10.5l3.5 3.5 7-8'];
+  const TRAZOS_DOCUMENTO = ['M5.75 2.75h5.5l3 3v11.5h-8.5z', 'M11.25 2.75v3h3'];
+
+  // Bloque de codigo: el lenguaje (si el modelo lo indico) y un boton para copiarlo.
+  function bloqueCodigo(lenguaje, codigo) {
+    const boton = crear('button', { type: 'button', clase: 'boton boton-discreto boton-icono copiar-codigo', 'aria-label': 'Copiar código' },
+      icono(TRAZOS_COPIAR, 'icono-copiar'), icono(TRAZOS_LISTO, 'icono-listo'));
+    return crear('div', { clase: 'bloque-codigo' },
+      crear('div', { clase: 'bloque-codigo-cabecera' },
+        crear('span', { texto: lenguaje || 'código' }),
+        crear('span', { clase: 'con-pista' }, boton, crear('span', { clase: 'pista pista-derecha', 'aria-hidden': 'true', texto: 'Copiar código' }))),
+      crear('pre', null, crear('code', { texto: codigo })));
+  }
+
+  // Copia al portapapeles. navigator.clipboard solo existe con HTTPS o en localhost; por
+  // Tailscale (http://100.x...) se usa el metodo viejo con un campo de texto oculto.
+  async function copiarTexto(texto) {
+    if (window.isSecureContext && navigator.clipboard) {
+      try { await navigator.clipboard.writeText(texto); return true; } catch { /* se prueba el otro metodo */ }
+    }
+    const campo = crear('textarea', { 'aria-hidden': 'true', readonly: true });
+    campo.value = texto;
+    campo.style.position = 'fixed';
+    campo.style.opacity = '0';
+    document.body.append(campo);
+    campo.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    campo.remove();
+    return ok;
+  }
 
   // ---------- Texto con formato ----------
   // Alan responde con Markdown simple (negrita, listas, codigo). Se arma con nodos del DOM,
@@ -120,9 +165,10 @@
       if (/^\s*```/.test(linea)) {
         cerrarParrafo();
         lista = null;
+        const lenguaje = (/^\s*```\s*([^\s`]*)/.exec(linea) || [])[1] || '';
         const codigo = [];
         for (i++; i < lineas.length && !/^\s*```/.test(lineas[i]); i++) codigo.push(lineas[i]);
-        fragmento.append(crear('pre', null, crear('code', { texto: codigo.join('\n') })));
+        fragmento.append(bloqueCodigo(lenguaje, codigo.join('\n')));
         continue;
       }
       if (!linea.trim()) { cerrarParrafo(); continue; } // una linea en blanco no corta la lista
@@ -167,7 +213,7 @@
 
   function mensajeUsuario(m) {
     const raiz = crear('article', { clase: 'mensaje mensaje-usuario' }, crear('h3', { clase: 'solo-lectores', texto: 'Usted' }));
-    if (m.adjunto) raiz.append(crear('span', { clase: 'mensaje-adjunto', texto: `Documento: ${m.adjunto.nombre}` }));
+    if (m.adjunto) raiz.append(crear('span', { clase: 'mensaje-adjunto' }, icono(TRAZOS_DOCUMENTO), crear('span', { texto: m.adjunto.nombre })));
     if (m.texto) raiz.append(crear('p', { texto: m.texto }));
     return raiz;
   }
@@ -283,10 +329,12 @@
   function errorRedactor(texto) {
     ui.error.textContent = texto;
     ui.error.hidden = false;
+    ui.caja.classList.add('con-error');
   }
 
   function quitarErrorRedactor() {
     ui.error.hidden = true;
+    ui.caja.classList.remove('con-error');
   }
 
   function ajustarAltura() {
@@ -298,6 +346,7 @@
     const aqui = Boolean(estado.generando) && estado.generando.id === idActual();
     ui.enviar.hidden = aqui;
     ui.detener.hidden = !aqui;
+    ui.pistaEnviar.replaceChildren(...(aqui ? ['Detener respuesta'] : ['Enviar mensaje ', crear('kbd', { texto: 'Enter' })]));
   }
 
   // El borrador de cada conversacion sobrevive a cambiar de conversacion y a recargar.
@@ -365,7 +414,7 @@
     const limite = estado.limites.maxCaracteresAdjunto;
     if (documento.texto.length > limite) {
       pintarAdjunto();
-      errorRedactor(`«${documento.nombre}» tiene ${miles(documento.texto.length)} caracteres y ${estado.asistente} puede leer hasta ${miles(limite)} (unas 4 páginas). Adjunte una parte más corta.`);
+      errorRedactor(`«${documento.nombre}» tiene ${miles(documento.texto.length)} caracteres y ${estado.asistente} puede leer hasta ${miles(limite)} (unas 9 páginas). Adjunte una parte más corta.`);
       return;
     }
     estado.adjunto = documento;
@@ -728,6 +777,24 @@
     quitarErrorRedactor();
     quitarAdjunto();
     generar(cuerpo);
+  });
+
+  ui.mensajes.addEventListener('click', async (evento) => {
+    const boton = evento.target.closest('.copiar-codigo');
+    if (!boton) return;
+    const codigo = boton.closest('.bloque-codigo').querySelector('pre code').textContent;
+    const ok = await copiarTexto(codigo);
+    const pista = boton.parentElement.querySelector('.pista');
+    boton.classList.toggle('copiado', ok);
+    if (pista) pista.textContent = ok ? 'Copiado' : 'No se pudo copiar';
+    anunciar(ok ? 'Código copiado.' : 'No se pudo copiar el código. Selecciónelo y cópielo a mano.');
+    setTimeout(() => {
+      boton.classList.remove('copiado');
+      if (pista) pista.textContent = 'Copiar código';
+    }, 2000);
+  });
+  ui.caja.addEventListener('click', (evento) => {
+    if (evento.target === ui.caja || evento.target.classList.contains('caja-pie')) ui.mensaje.focus();
   });
 
   ui.adjuntar.addEventListener('click', () => ui.archivo.click());

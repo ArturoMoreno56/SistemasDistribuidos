@@ -5,7 +5,7 @@
   "modeloRepo": "bartowski/Qwen2.5-7B-Instruct-GGUF",
   "modeloArchivo": "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
   "modeloSha256": "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423",
-  "contextoPorConsulta": 4096,
+  "contextoPorConsulta": 8192,
   "puertoLlama": 8080,
   "puertoAgente": 8090,
   "puertoBalanceador": 3000

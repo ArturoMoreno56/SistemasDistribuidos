@@ -2,6 +2,14 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 17/11/2026 (tarde) - Contexto 8192, redactor con iconos y copiar codigo
+
+- **Contexto por consulta 4096 -> 8192** (`cluster.json`): documentos de hasta 20000 caracteres (~9 paginas). La cache con 8192 x 4 slots ocupa ~1,8 GB mas el modelo (4,7 GB): entra en las tres GPUs. **Cada nodo tiene que hacer `git pull` y volver a ejecutar `INSTALAR.bat`**: el balanceador rechaza nodos con otro contexto. Las pruebas sacan los tamanos de `cluster.json`. Falta medir velocidad con 8192 (ver mas abajo).
+- **Redactor:** una sola caja con el documento, el texto y botones de icono (adjuntar y enviar/detener), con etiquetas emergentes. Pedido de Arturo; anotado en `.ux-profile.md`.
+- **Codigo en las respuestas:** cabecera con el lenguaje y boton para copiar (con HTTPS usa el portapapeles; por Tailscale, que es http, un metodo alternativo).
+- **Adjuntos de codigo fuente:** .py, .js, .java, .sql, .json, etc. se leen como texto.
+- **Probado:** 37 de 37. En Edge sin ventana: bloques con lenguaje, copiar con un clic real deja el codigo exacto en el portapapeles, .py adjunto, claro y oscuro, 375 px sin desborde, sin errores.
+
 ## 17/11/2026 (tarde) - Documentos adjuntos en el chat (etapa A)
 
 - **Que hace:** "Adjuntar documento" (o arrastrar el archivo) en el chat. PDF, Word (.docx) y texto. El texto se saca en el navegador; al balanceador llega `adjunto: { nombre, texto }`. Los nodos no cambian.

@@ -60,23 +60,59 @@
 
       <form class="redactor" id="formulario" novalidate>
         <div class="redactor-columna">
-          <label for="mensaje" id="rotulo-mensaje">Mensaje para Alan</label>
-          <div class="adjunto" id="adjunto" hidden>
-            <p class="adjunto-datos">
-              <span class="adjunto-nombre" id="adjunto-nombre"></span>
-              <span class="adjunto-meta" id="adjunto-meta"></span>
-            </p>
-            <button type="button" class="boton boton-discreto" id="quitar-adjunto">Quitar documento</button>
+          <label for="mensaje" id="rotulo-mensaje" class="solo-lectores">Mensaje para Alan</label>
+          <!-- Caja del mensaje: documento elegido, texto y, abajo, adjuntar y enviar -->
+          <div class="caja-mensaje">
+            <div class="adjunto" id="adjunto" hidden>
+              <svg class="icono adjunto-icono" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                   stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M5.75 2.75h5.5l3 3v11.5h-8.5z"/><path d="M11.25 2.75v3h3"/><path d="M8 10.25h4M8 13.25h4"/>
+              </svg>
+              <p class="adjunto-datos">
+                <span class="adjunto-nombre" id="adjunto-nombre"></span>
+                <span class="adjunto-meta" id="adjunto-meta"></span>
+              </p>
+              <span class="con-pista">
+                <button type="button" class="boton boton-discreto boton-icono" id="quitar-adjunto" aria-label="Quitar documento">
+                  <svg class="icono" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                       stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false">
+                    <path d="M6 6l8 8M14 6l-8 8"/>
+                  </svg>
+                </button>
+                <span class="pista pista-derecha" aria-hidden="true">Quitar documento</span>
+              </span>
+            </div>
+            <textarea id="mensaje" name="mensaje" rows="1" placeholder="Escriba su mensaje para Alan"
+                      aria-describedby="mensaje-error"></textarea>
+            <div class="caja-pie">
+              <input type="file" id="archivo" class="solo-lectores" tabindex="-1" aria-hidden="true"
+                     accept=".pdf,.docx,.txt,.md,.csv,.json,.xml,.yaml,.yml,.html,.css,.js,.ts,.jsx,.tsx,.py,.java,.kt,.c,.h,.cpp,.hpp,.cs,.go,.rs,.rb,.php,.sql,.sh,.bat,.ps1,.dart,.swift,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
+              <span class="con-pista">
+                <button type="button" class="boton boton-discreto boton-icono" id="adjuntar" aria-label="Adjuntar documento">
+                  <svg class="icono" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                       stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M15.25 9.25l-5.5 5.5a3.54 3.54 0 0 1-5-5l6-6a2.36 2.36 0 0 1 3.33 3.33l-6 6a1.18 1.18 0 0 1-1.66-1.66l5.5-5.5"/>
+                  </svg>
+                </button>
+                <span class="pista pista-arriba" aria-hidden="true">Adjuntar documento (PDF, Word, texto o código)</span>
+              </span>
+              <span class="con-pista caja-enviar">
+                <button type="submit" class="boton boton-primario boton-icono" id="enviar" aria-label="Enviar mensaje">
+                  <svg class="icono" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                       stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M10 15.5v-11M5.25 9.25L10 4.5l4.75 4.75"/>
+                  </svg>
+                </button>
+                <button type="button" class="boton boton-secundario boton-icono" id="detener" aria-label="Detener respuesta" hidden>
+                  <svg class="icono" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                    <rect x="5.5" y="5.5" width="9" height="9" rx="1.5" fill="currentColor"/>
+                  </svg>
+                </button>
+                <span class="pista pista-arriba pista-derecha" id="pista-enviar" aria-hidden="true">Enviar mensaje <kbd>Enter</kbd></span>
+              </span>
+            </div>
           </div>
-          <textarea id="mensaje" name="mensaje" rows="2" aria-describedby="mensaje-error"></textarea>
-          <div class="redactor-pie">
-            <input type="file" id="archivo" class="solo-lectores" tabindex="-1" aria-hidden="true"
-                   accept=".pdf,.docx,.txt,.md,.csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
-            <button type="button" class="boton boton-secundario" id="adjuntar">Adjuntar documento</button>
-            <p class="campo-error" id="mensaje-error" role="alert" hidden></p>
-            <button type="submit" class="boton boton-primario" id="enviar">Enviar mensaje</button>
-            <button type="button" class="boton boton-secundario" id="detener" hidden>Detener respuesta</button>
-          </div>
+          <p class="campo-error" id="mensaje-error" role="alert" hidden></p>
         </div>
       </form>
     </section>

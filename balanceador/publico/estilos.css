@@ -533,7 +533,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 /* Cursor al final del texto mientras Alan escribe */
 .mensaje-alan.escribiendo .prosa > :is(p, h4):last-child:not(.mensaje-espera)::after,
 .mensaje-alan.escribiendo .prosa > :is(ul, ol):last-child > li:last-child::after,
-.mensaje-alan.escribiendo .prosa > pre:last-child > code::after {
+.mensaje-alan.escribiendo .prosa > .bloque-codigo:last-child code::after {
   content: '';
   display: inline-block;
   width: 2px;
@@ -587,33 +587,85 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .vacio .boton { margin-top: var(--e2); }
 .vacio-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--e3); }
 
-.redactor { padding: var(--e4) var(--e6) var(--e6); border-top: 1px solid var(--borde); }
+.redactor { padding: var(--e3) var(--e6) var(--e6); }
 .redactor-columna { display: grid; gap: var(--e2); max-width: var(--columna-chat); margin-inline: auto; }
-.redactor textarea { min-height: 72px; max-height: 200px; }
-.redactor-pie { display: flex; align-items: flex-start; justify-content: flex-end; gap: var(--e4); }
-.redactor-pie .campo-error { flex: 1; font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
-/* "Adjuntar documento" a la izquierda; "Enviar mensaje" sigue a la derecha. */
-.redactor-pie #adjuntar { margin-right: auto; }
+/* La caja se ve como un solo campo: documento, texto y botones adentro */
+.caja-mensaje {
+  display: grid;
+  gap: var(--e1);
+  padding: var(--e2);
+  border: 1px solid var(--borde-control);
+  border-radius: calc(var(--radio) * 2);
+  background: var(--superficie-alta);
+  box-shadow: var(--sombra-1);
+}
+.caja-mensaje:focus-within { border-color: var(--foco); box-shadow: 0 0 0 1px var(--foco); }
+.caja-mensaje textarea {
+  min-height: 44px;
+  max-height: 200px;
+  padding: var(--e2) var(--e2) 0;
+  border: 0;
+  background: transparent;
+}
+.caja-mensaje textarea:focus-visible { outline: none; } /* el foco lo marca la caja */
+.caja-mensaje textarea::placeholder { color: var(--tinta-tenue); opacity: 1; }
+.caja-pie { display: flex; align-items: center; justify-content: space-between; gap: var(--e2); }
+.caja-enviar .boton-icono { border-radius: 50%; }
+.caja-mensaje.con-error { border-color: var(--peligro); }
+.redactor-columna > .campo-error { padding-inline: var(--e2); font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
+/* Etiquetas emergentes hacia arriba (el redactor esta al pie de la pantalla) y alineadas a la derecha */
+.pista-arriba { top: auto; bottom: calc(100% + var(--e1)); }
+.pista-arriba::before { top: 100%; bottom: auto; }
+.pista-derecha { right: 0; left: auto; }
+.pista kbd {
+  margin-left: var(--e1);
+  padding: 0 var(--e1);
+  border: 1px solid color-mix(in srgb, var(--lienzo) 40%, transparent);
+  border-radius: var(--radio-chico);
+  font-family: inherit;
+  font-size: inherit;
+}
 /* Documento elegido, antes de enviarlo */
 .adjunto {
   display: flex;
   align-items: center;
   gap: var(--e3);
   min-width: 0;
-  padding: var(--e2) var(--e2) var(--e2) var(--e3);
-  border: 1px solid var(--borde-fuerte);
+  padding: var(--e1) var(--e1) var(--e1) var(--e3);
+  border: 1px solid var(--borde);
   border-radius: var(--radio);
-  background: var(--superficie);
+  background: var(--superficie-hundida);
 }
+.adjunto-icono { color: var(--acento); }
 .adjunto-datos { display: grid; flex: 1; min-width: 0; }
 .adjunto-nombre { overflow: hidden; font-size: var(--texto-secundario); font-weight: var(--peso-medio); text-overflow: ellipsis; white-space: nowrap; }
 .adjunto-meta { color: var(--tinta-tenue); font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
 .adjunto.leyendo .adjunto-meta { color: var(--tinta-suave); }
 /* Arrastrar un archivo sobre el redactor */
-.redactor.arrastrando .redactor-columna { outline: 2px dashed var(--acento); outline-offset: var(--e2); border-radius: var(--radio); }
+.redactor.arrastrando .caja-mensaje { border-style: dashed; border-color: var(--acento); background: var(--acento-lavado); }
 /* Documento dentro de un mensaje enviado */
-.mensaje-adjunto { display: block; color: var(--tinta-suave); font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
+.mensaje-adjunto { display: flex; align-items: center; gap: var(--e2); color: var(--tinta-suave); font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
+.mensaje-adjunto .icono { width: 16px; height: 16px; color: var(--acento); }
 .mensaje-adjunto + p { margin-top: var(--e2); }
+/* Bloques de codigo en las respuestas: lenguaje y boton para copiar */
+.bloque-codigo { overflow: hidden; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie-hundida); }
+.bloque-codigo-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e2);
+  padding-left: var(--e4);
+  border-bottom: 1px solid var(--borde);
+  color: var(--tinta-suave);
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-meta);
+}
+.bloque-codigo-cabecera .boton-icono { border-radius: 0 var(--radio) 0 0; }
+.prosa .bloque-codigo pre { margin: 0; border: 0; border-radius: 0; }
+.bloque-codigo-cabecera .pista { font-family: var(--fuente); }
+.copiar-codigo .icono-listo { display: none; }
+.copiar-codigo.copiado .icono-copiar { display: none; }
+.copiar-codigo.copiado .icono-listo { display: block; color: var(--acento); }
 
 /* ---------- 6. Monitoreo y consumo (paginas de analisis) ---------- */
 .pagina {
@@ -746,7 +798,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   .puntos span:nth-child(3) { animation-delay: 0.3s; }
   .mensaje-alan.escribiendo .prosa > :is(p, h4):last-child:not(.mensaje-espera)::after,
   .mensaje-alan.escribiendo .prosa > :is(ul, ol):last-child > li:last-child::after,
-  .mensaje-alan.escribiendo .prosa > pre:last-child > code::after { animation: parpadear 1s linear infinite; }
+  .mensaje-alan.escribiendo .prosa > .bloque-codigo:last-child code::after { animation: parpadear 1s linear infinite; }
 }
 /* En el telefono, la conversacion entra desde la derecha y la lista vuelve desde la izquierda */
 @media (max-width: 767.98px) and (prefers-reduced-motion: no-preference) {
@@ -782,11 +834,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   .detalle-cabecera .boton-discreto { margin-left: auto; }
   .hilo { padding: var(--e4); }
   .redactor { padding: var(--e3) var(--e4) var(--e4); }
-  /* En el telefono: el error arriba, y "Adjuntar documento" y "Enviar mensaje" en una fila */
-  .redactor-pie { flex-wrap: wrap; align-items: stretch; gap: var(--e2) var(--e3); }
-  .redactor-pie .campo-error { flex-basis: 100%; order: -1; }
-  .redactor-pie #adjuntar { margin-right: 0; }
-  .redactor-pie #enviar, .redactor-pie #detener { flex: 1; }
+
 
   .pagina { gap: var(--e6); padding: var(--e6) var(--e4) var(--e12); }
   .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }

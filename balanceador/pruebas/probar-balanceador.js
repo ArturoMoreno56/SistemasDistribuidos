@@ -16,6 +16,9 @@
  */
 
 const assert = require('assert');
+// Tamanos de las pruebas de contexto y documentos, sacados de la configuracion real
+const CONTEXTO = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'cluster.json'), 'utf8')).contextoPorConsulta;
+const MAX_ADJUNTO = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'config', 'balanceador.json'), 'utf8')).maxCaracteresAdjunto;
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -242,7 +245,7 @@ async function principal() {
       const s = await api('/api/sesion');
       assert.deepStrictEqual(s.cuerpo, {
         usuario: 'arturo', nombre: 'Arturo', asistente: 'Alan',
-        limites: { maxCaracteresMensaje: 8000, maxCaracteresAdjunto: 9000 },
+        limites: { maxCaracteresMensaje: 8000, maxCaracteresAdjunto: MAX_ADJUNTO },
       });
       // Mayusculas y espacios en el nombre de usuario no impiden entrar
       assert.strictEqual((await iniciarSesion(' Arturo ', CLAVES.arturo)).estadoHttp, 200);
@@ -426,12 +429,12 @@ async function principal() {
       assert.strictEqual(A.ultimoPedido.messages.length, 2, 'una conversacion nueva no arrastra el historial de otra');
     });
 
-    await prueba('una conversacion larga se recorta para no pasar el contexto de 4096 tokens', async () => {
+    await prueba(`una conversacion larga se recorta para no pasar el contexto de ${CONTEXTO} tokens`, async () => {
       const id = await crearConversacion(sesionArturo);
-      for (let i = 1; i <= 4; i++) await chat({ conversacion: id, texto: `mensaje ${i} ${'x'.repeat(3000)}` });
+      for (let i = 1; i <= 4; i++) await chat({ conversacion: id, texto: `mensaje ${i} ${'x'.repeat(Math.round(CONTEXTO * 0.75))}` });
       const enviados = A.ultimoPedido.messages;
       const caracteres = enviados.reduce((s, m) => s + m.content.length, 0);
-      assert.ok(caracteres / 3 < 4096 - 700, `se enviaron ${caracteres} caracteres`);
+      assert.ok(caracteres / 3 < CONTEXTO - 700, `se enviaron ${caracteres} caracteres`);
       assert.strictEqual(enviados[0].role, 'system');
       assert.strictEqual(enviados[1].role, 'user', 'despues del prompt tiene que venir un mensaje del usuario');
       assert.match(enviados[enviados.length - 1].content, /^mensaje 4 /, 'el ultimo mensaje siempre va');
@@ -468,12 +471,12 @@ async function principal() {
 
     await prueba('documento adjunto: muy largo, vacio o mal formado se rechaza con 400 y no se guarda', async () => {
       const id = await crearConversacion(sesionArturo);
-      const largo = await chat({ conversacion: id, texto: 'resumen', adjunto: { nombre: 'libro.pdf', texto: 'palabra '.repeat(1200) } });
+      const largo = await chat({ conversacion: id, texto: 'resumen', adjunto: { nombre: 'libro.pdf', texto: 'palabra '.repeat(Math.ceil(MAX_ADJUNTO / 8) + 100) } });
       assert.strictEqual(largo.estadoHttp, 400);
       assert.strictEqual(largo.cuerpo.error, 'adjunto_grande');
-      assert.match(largo.cuerpo.mensaje, /9000/);
+      assert.match(largo.cuerpo.mensaje, new RegExp(String(MAX_ADJUNTO)));
       // Dentro del limite de caracteres pero, con el mensaje, no entra en el contexto
-      const justo = await chat({ conversacion: id, texto: 'x'.repeat(1500), adjunto: { nombre: 'a.txt', texto: 'y'.repeat(8900) } });
+      const justo = await chat({ conversacion: id, texto: 'x'.repeat(7900), adjunto: { nombre: 'a.txt', texto: 'y'.repeat(MAX_ADJUNTO - 100) } });
       assert.strictEqual(justo.estadoHttp, 400);
       assert.strictEqual(justo.cuerpo.error, 'adjunto_grande');
       const vacio = await chat({ conversacion: id, texto: 'hola', adjunto: { nombre: 'escaneo.pdf', texto: '  \n\n ' } });
@@ -487,11 +490,11 @@ async function principal() {
 
     await prueba('documento adjunto: en una conversacion larga se conserva aunque se recorten mensajes mas nuevos', async () => {
       const id = await crearConversacion(sesionArturo);
-      await chat({ conversacion: id, texto: 'lea esto', adjunto: { nombre: 'base.txt', texto: 'DOCUMENTO ' + 'z'.repeat(4000) } });
-      for (let i = 1; i <= 3; i++) await chat({ conversacion: id, texto: `pregunta ${i} ${'q'.repeat(2000)}` });
+      await chat({ conversacion: id, texto: 'lea esto', adjunto: { nombre: 'base.txt', texto: 'DOCUMENTO ' + 'z'.repeat(Math.round(CONTEXTO * 1.1)) } });
+      for (let i = 1; i <= 3; i++) await chat({ conversacion: id, texto: `pregunta ${i} ${'q'.repeat(Math.round(CONTEXTO * 0.6))}` });
       const enviados = A.ultimoPedido.messages;
       const caracteres = enviados.reduce((s, m) => s + m.content.length, 0);
-      assert.ok(caracteres / 3 < 4096 - 700, `se enviaron ${caracteres} caracteres`);
+      assert.ok(caracteres / 3 < CONTEXTO - 700, `se enviaron ${caracteres} caracteres`);
       assert.match(enviados[1].content, /^Documento adjunto: "base\.txt"/, 'el documento sigue, primero');
       assert.match(enviados[enviados.length - 1].content, /^pregunta 3 /, 'el ultimo mensaje siempre va');
       assert.ok(!enviados.some((m) => m.content.startsWith('pregunta 1 ')), 'se recortaron mensajes intermedios');

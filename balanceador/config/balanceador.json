@@ -9,7 +9,7 @@
   "capacidadPorDefecto": 20,
   "sesionHoras": 12,
   "maxCaracteresMensaje": 8000,
-  "maxCaracteresAdjunto": 9000,
+  "maxCaracteresAdjunto": 20000,
   "muestreoMs": 2000,
   "historialMinutos": 60
 }

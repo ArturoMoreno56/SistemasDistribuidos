@@ -3,7 +3,7 @@
  * documentos.js - Saca el texto de un documento que el usuario adjunta en el chat.
  *
  * Todo pasa en el navegador: al balanceador solo llega el texto (los nodos no cambian).
- *   .txt / .md / .csv   se leen tal cual
+ *   texto y codigo      .txt, .md, .csv, .json, .py, .js, .java, .sql, ... se leen tal cual
  *   .docx               lector propio: el .docx es un zip; se descomprime word/document.xml
  *                       con DecompressionStream y se toma el texto de cada parrafo
  *   .pdf                pdf.js (Mozilla, Apache 2.0), copiado en /vendor/pdfjs/ y cargado
@@ -16,6 +16,9 @@
 (() => {
   const MAX_BYTES = 20 * 1024 * 1024;
   const MAX_PAGINAS_PDF = 100;
+  // Se leen tal cual: texto y codigo fuente (la misma lista que "accept" en index.html)
+  const TEXTO = new Set(['txt', 'md', 'csv', 'json', 'xml', 'yaml', 'yml', 'html', 'css', 'js', 'ts', 'jsx', 'tsx', 'py', 'java',
+    'kt', 'c', 'h', 'cpp', 'hpp', 'cs', 'go', 'rs', 'rb', 'php', 'sql', 'sh', 'bat', 'ps1', 'dart', 'swift']);
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
   const extension = (nombre) => (/\.([a-z0-9]+)$/i.exec(nombre) || [])[1]?.toLowerCase() || '';
@@ -125,9 +128,9 @@
     let paginas = null;
     if (ext === 'pdf') ({ texto, paginas } = await textoDePdf(archivo));
     else if (ext === 'docx') texto = await textoDeDocx(archivo);
-    else if (ext === 'txt' || ext === 'md' || ext === 'csv') texto = await archivo.text();
+    else if (TEXTO.has(ext)) texto = await archivo.text();
     else if (ext === 'doc') throw new Error('Los archivos .doc antiguos no se pueden leer. Guárdelo como .docx o PDF y vuelva a adjuntarlo.');
-    else throw new Error('Ese tipo de archivo no se puede adjuntar. Use PDF, Word (.docx) o texto (.txt).');
+    else throw new Error('Ese tipo de archivo no se puede adjuntar. Use PDF, Word (.docx), texto o código fuente.');
 
     texto = texto.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     if (!texto) {

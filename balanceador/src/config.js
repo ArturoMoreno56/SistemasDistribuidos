@@ -21,7 +21,7 @@
  *     sesionHoras           duracion de una sesion iniciada
  *     maxCaracteresMensaje  largo maximo de un mensaje del usuario
  *     maxCaracteresAdjunto  largo maximo del texto de un documento adjunto (ademas, mensaje y
- *                           documento juntos tienen que entrar en el contexto de 4096 tokens)
+ *                           documento juntos tienen que entrar en el contexto por consulta)
  *     muestreoMs            cada cuanto se guarda una muestra de cada nodo para los graficos
  *     historialMinutos      cuanto historial de muestras se conserva en memoria
  *

@@ -273,7 +273,7 @@ function leerAdjunto(adjunto) {
   if (!nombre) throw invalido();
   if (!texto) throw errorHttp(400, 'adjunto_vacio', 'El documento no tiene texto que se pueda leer. Si es un escaneo o una imagen, no se puede usar.');
   if (texto.length > cfg.maxCaracteresAdjunto) {
-    throw errorHttp(400, 'adjunto_grande', `El documento tiene ${texto.length} caracteres y el límite es ${cfg.maxCaracteresAdjunto} (unas 4 páginas). Adjunte una parte más corta.`);
+    throw errorHttp(400, 'adjunto_grande', `El documento tiene ${texto.length} caracteres y el límite es ${cfg.maxCaracteresAdjunto} (unas 9 páginas). Adjunte una parte más corta.`);
   }
   return { nombre, caracteres: texto.length, texto };
 }
