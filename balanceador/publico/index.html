@@ -61,8 +61,18 @@
       <form class="redactor" id="formulario" novalidate>
         <div class="redactor-columna">
           <label for="mensaje" id="rotulo-mensaje">Mensaje para Alan</label>
+          <div class="adjunto" id="adjunto" hidden>
+            <p class="adjunto-datos">
+              <span class="adjunto-nombre" id="adjunto-nombre"></span>
+              <span class="adjunto-meta" id="adjunto-meta"></span>
+            </p>
+            <button type="button" class="boton boton-discreto" id="quitar-adjunto">Quitar documento</button>
+          </div>
           <textarea id="mensaje" name="mensaje" rows="2" aria-describedby="mensaje-error"></textarea>
           <div class="redactor-pie">
+            <input type="file" id="archivo" class="solo-lectores" tabindex="-1" aria-hidden="true"
+                   accept=".pdf,.docx,.txt,.md,.csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
+            <button type="button" class="boton boton-secundario" id="adjuntar">Adjuntar documento</button>
             <p class="campo-error" id="mensaje-error" role="alert" hidden></p>
             <button type="submit" class="boton boton-primario" id="enviar">Enviar mensaje</button>
             <button type="button" class="boton boton-secundario" id="detener" hidden>Detener respuesta</button>
@@ -85,6 +95,7 @@
   </dialog>
 
   <script src="/js/comun.js" defer></script>
+  <script src="/js/documentos.js" defer></script>
   <script src="/js/chat.js" defer></script>
 </body>
 </html>

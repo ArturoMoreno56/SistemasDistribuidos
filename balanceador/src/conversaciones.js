@@ -105,10 +105,22 @@ function eliminar(usuario, id) {
   return sql('DELETE FROM conversaciones WHERE id = ? AND usuario = ?').run(id, usuario).changes > 0;
 }
 
-// Agrega el mensaje del usuario. El primero le da el titulo a la conversacion.
-function agregarMensajeUsuario(conversacion, texto) {
-  if (!conversacion.mensajes.some((m) => m.rol === 'usuario')) conversacion.titulo = tituloDesde(texto);
-  conversacion.mensajes.push({ rol: 'usuario', texto, fecha: new Date().toISOString() });
+// Agrega el mensaje del usuario. El primero le da el titulo a la conversacion (si solo trae un
+// documento, el nombre del documento). "adjunto" ({ nombre, caracteres, texto }) va en "datos".
+function agregarMensajeUsuario(conversacion, texto, adjunto) {
+  if (!conversacion.mensajes.some((m) => m.rol === 'usuario')) conversacion.titulo = tituloDesde(texto || (adjunto ? adjunto.nombre : ''));
+  const mensaje = { rol: 'usuario', texto, fecha: new Date().toISOString() };
+  if (adjunto) mensaje.adjunto = adjunto;
+  conversacion.mensajes.push(mensaje);
 }
 
-module.exports = { leer, listar, guardar, crear, eliminar, agregarMensajeUsuario, resumen };
+// Para el navegador: del documento adjunto basta el nombre y el largo, no hace falta el texto.
+function paraLaWeb(conversacion) {
+  return {
+    ...conversacion,
+    mensajes: conversacion.mensajes.map((m) => (m.adjunto
+      ? { ...m, adjunto: { nombre: m.adjunto.nombre, caracteres: m.adjunto.caracteres } } : m)),
+  };
+}
+
+module.exports = { leer, listar, guardar, crear, eliminar, agregarMensajeUsuario, paraLaWeb, resumen };

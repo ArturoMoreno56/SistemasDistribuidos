@@ -13,7 +13,8 @@
  *   POST   /api/conversaciones                crea una conversacion vacia
  *   GET    /api/conversaciones/<id>           mensajes de una conversacion
  *   DELETE /api/conversaciones/<id>
- *   POST   /api/conversaciones/<id>/mensajes  { texto } o { reintentar: true } -> respuesta de Alan (SSE)
+ *   POST   /api/conversaciones/<id>/mensajes  { texto, adjunto? } o { reintentar: true } -> respuesta de Alan (SSE)
+ *                                              adjunto = { nombre, texto } (texto ya extraido del archivo)
  *   GET    /api/estado                        nodos, cola, eventos, consultas y muestras (monitoreo)
  *   GET    /api/consumo?desde=<ms>            tokens por usuario y por nodo, y ultimas consultas (consumo)
  *
@@ -96,6 +97,7 @@ const TIPOS = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -255,6 +257,27 @@ const enCurso = new Map(); // "usuario/id" -> AbortController de la respuesta qu
  * El mensaje del usuario se guarda apenas llega. Si no se obtiene respuesta, queda pendiente
  * y se puede pedir de nuevo con { reintentar: true }.
  */
+/*
+ * Documento adjunto a un mensaje: { nombre, texto }. El navegador ya saco el texto del archivo
+ * (PDF, Word o texto); al balanceador solo llega texto. Devuelve { nombre, caracteres, texto },
+ * o null si el mensaje no trae documento.
+ */
+function leerAdjunto(adjunto) {
+  if (adjunto === undefined || adjunto === null) return null;
+  const invalido = () => errorHttp(400, 'adjunto_invalido', 'No se pudo leer el documento adjunto. Vuelva a adjuntarlo.');
+  if (typeof adjunto !== 'object' || typeof adjunto.nombre !== 'string' || typeof adjunto.texto !== 'string') throw invalido();
+  // Sin caracteres de control en el nombre; en el texto, saltos de linea normalizados y sin
+  // espacios al final de cada linea ni mas de una linea en blanco seguida.
+  const nombre = adjunto.nombre.replace(/\p{Cc}/gu, '').trim().slice(0, 120);
+  const texto = adjunto.texto.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!nombre) throw invalido();
+  if (!texto) throw errorHttp(400, 'adjunto_vacio', 'El documento no tiene texto que se pueda leer. Si es un escaneo o una imagen, no se puede usar.');
+  if (texto.length > cfg.maxCaracteresAdjunto) {
+    throw errorHttp(400, 'adjunto_grande', `El documento tiene ${texto.length} caracteres y el límite es ${cfg.maxCaracteresAdjunto} (unas 4 páginas). Adjunte una parte más corta.`);
+  }
+  return { nombre, caracteres: texto.length, texto };
+}
+
 async function rutaMensaje(req, res, sesion, id) {
   const cuerpo = await leerJson(req, 256 * 1024);
   const clave = `${sesion.usuario}/${id}`;
@@ -274,11 +297,15 @@ async function rutaMensaje(req, res, sesion, id) {
     }
   } else {
     const texto = cuerpo && typeof cuerpo.texto === 'string' ? cuerpo.texto.trim() : '';
-    if (!texto) throw errorHttp(400, 'mensaje_vacio', 'Escriba un mensaje antes de enviarlo.');
+    const adjunto = leerAdjunto(cuerpo && cuerpo.adjunto);
+    if (!texto && !adjunto) throw errorHttp(400, 'mensaje_vacio', 'Escriba un mensaje antes de enviarlo.');
     if (texto.length > cfg.maxCaracteresMensaje) {
       throw errorHttp(400, 'mensaje_largo', `El mensaje supera los ${cfg.maxCaracteresMensaje} caracteres. Acórtelo y vuelva a enviarlo.`);
     }
-    conversaciones.agregarMensajeUsuario(conversacion, texto);
+    if (adjunto && !alan.entraEnContexto(sesion.nombre, { rol: 'usuario', texto, adjunto })) {
+      throw errorHttp(400, 'adjunto_grande', 'El documento y el mensaje juntos superan lo que el modelo puede leer en una consulta. Acorte el mensaje o adjunte un documento más corto.');
+    }
+    conversaciones.agregarMensajeUsuario(conversacion, texto, adjunto);
   }
   conversaciones.guardar(sesion.usuario, conversacion);
 
@@ -390,7 +417,10 @@ async function rutaApi(req, res, url, sesion) {
   const ruta = url.pathname;
   const metodo = req.method;
   if (ruta === '/api/sesion' && metodo === 'GET') {
-    return responderJson(res, 200, { usuario: sesion.usuario, nombre: sesion.nombre, asistente: cfg.alan.nombre });
+    return responderJson(res, 200, {
+      usuario: sesion.usuario, nombre: sesion.nombre, asistente: cfg.alan.nombre,
+      limites: { maxCaracteresMensaje: cfg.maxCaracteresMensaje, maxCaracteresAdjunto: cfg.maxCaracteresAdjunto },
+    });
   }
   if (ruta === '/api/estado' && metodo === 'GET') return responderJson(res, 200, estadoDelCluster(url.searchParams));
   if (ruta === '/api/consumo' && metodo === 'GET') {
@@ -413,7 +443,7 @@ async function rutaApi(req, res, url, sesion) {
       // La carpeta sale del usuario de la sesion: nadie abre conversaciones de otro (RF-03).
       const conversacion = conversaciones.leer(sesion.usuario, id);
       if (!conversacion) throw errorHttp(404, 'no_encontrada', 'Esa conversación ya no existe.');
-      return responderJson(res, 200, { ...conversacion, enCurso: enCurso.has(`${sesion.usuario}/${id}`) });
+      return responderJson(res, 200, { ...conversaciones.paraLaWeb(conversacion), enCurso: enCurso.has(`${sesion.usuario}/${id}`) });
     } else if (metodo === 'DELETE') {
       const control = enCurso.get(`${sesion.usuario}/${id}`);
       if (control) control.abort();

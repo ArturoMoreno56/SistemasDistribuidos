@@ -2,6 +2,15 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 17/11/2026 (tarde) - Documentos adjuntos en el chat (etapa A)
+
+- **Que hace:** "Adjuntar documento" (o arrastrar el archivo) en el chat. PDF, Word (.docx) y texto. El texto se saca en el navegador; al balanceador llega `adjunto: { nombre, texto }`. Los nodos no cambian.
+- **Lectores:** .docx con un lector propio (el .docx es un zip: se descomprime `word/document.xml` con `DecompressionStream`, sin librerias). PDF con pdf.js 4.10.38 copiado en `publico/vendor/pdfjs/` (la politica de contenido no deja scripts de CDN salvo jsdelivr, y el perfil de diseno pide no sumar scripts externos); se carga solo al adjuntar un PDF. Se agrego el tipo `.mjs` al servidor de archivos.
+- **Limite:** 9000 caracteres (unas 4 paginas) y que documento + mensaje entren en los 4096 tokens. Avisos claros para documento largo, PDF escaneado, .doc antiguo y PDF con contraseña.
+- **Historial:** el documento mas reciente se conserva en las preguntas siguientes aunque se recorten mensajes intermedios.
+- **Pruebas:** 37 de 37 (3 nuevas). En un navegador real (Edge sin ventana, por DevTools) con un .docx con tabla, un PDF de 2 paginas, un PDF sin texto, un .txt largo y un .doc: textos extraidos bien, mensajes de error correctos, sin errores en la consola, sin desborde en 375 px, tema claro y oscuro.
+- **Fuera:** etapa B (documentos largos repartidos entre nodos).
+
 ## 17/11/2026 (tarde) - Herramientas de evaluacion (RF-35 y RF-36)
 
 Carpeta `evaluacion/`, sin dependencias. Comandos en `evaluacion/LEEME.txt`.

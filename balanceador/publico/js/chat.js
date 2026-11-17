@@ -11,6 +11,10 @@
  *
  * Despues de cualquier respuesta que no termina bien se vuelve a pedir la conversacion al
  * balanceador: lo que se muestra es siempre lo que quedo guardado.
+ *
+ * Documento adjunto: el usuario elige (o arrastra) un PDF, Word o texto; documentos.js saca el
+ * texto en el navegador y se envia junto con el mensaje como { nombre, texto }. El balanceador
+ * revisa que entre en el contexto de 4096 tokens.
  */
 (() => {
   const { $, crear, api, errorDe, ErrorApi, SIN_CONEXION, iniciarPagina, fechaCorta, leerVariable } = window.Alan;
@@ -18,7 +22,8 @@
   const ANGOSTO = window.matchMedia('(max-width: 767.98px)');
   const TITULO_NUEVA = 'Conversación nueva';
   // Errores con los que el balanceador NO guardo el mensaje: se devuelve al campo.
-  const NO_GUARDADO = new Set(['mensaje_vacio', 'mensaje_largo', 'pedido_grande', 'pedido_invalido', 'en_curso', 'no_encontrada']);
+  const NO_GUARDADO = new Set(['mensaje_vacio', 'mensaje_largo', 'pedido_grande', 'pedido_invalido', 'en_curso', 'no_encontrada',
+    'adjunto_grande', 'adjunto_vacio', 'adjunto_invalido']);
   const eliminadas = new Set(); // conversaciones que esta ventana elimino (o esta eliminando)
 
   const estado = {
@@ -29,6 +34,10 @@
     sondeo: null,       // temporizador mientras otra ventana genera la respuesta
     pedido: 0,          // numero de la ultima apertura, para descartar respuestas viejas
     creando: false,
+    adjunto: null,      // documento elegido y todavia no enviado: { nombre, texto, paginas }
+    leyendo: 0,         // numero de la lectura de documento en curso (para descartar una vieja)
+    leyendoNombre: null, // nombre del archivo que se esta leyendo
+    limites: { maxCaracteresAdjunto: 9000 }, // lo reemplaza lo que diga /api/sesion
   };
 
   const ui = {
@@ -49,6 +58,12 @@
     error: $('mensaje-error'),
     enviar: $('enviar'),
     detener: $('detener'),
+    adjuntar: $('adjuntar'),
+    archivo: $('archivo'),
+    adjunto: $('adjunto'),
+    adjuntoNombre: $('adjunto-nombre'),
+    adjuntoMeta: $('adjunto-meta'),
+    quitarAdjunto: $('quitar-adjunto'),
     anuncio: $('anuncio'),
     dialogo: $('dialogo-eliminar'),
     dialogoTitulo: $('dialogo-titulo'),
@@ -150,9 +165,11 @@
     return '';
   }
 
-  function mensajeUsuario(texto) {
-    return crear('article', { clase: 'mensaje mensaje-usuario' },
-      crear('h3', { clase: 'solo-lectores', texto: 'Usted' }), crear('p', { texto }));
+  function mensajeUsuario(m) {
+    const raiz = crear('article', { clase: 'mensaje mensaje-usuario' }, crear('h3', { clase: 'solo-lectores', texto: 'Usted' }));
+    if (m.adjunto) raiz.append(crear('span', { clase: 'mensaje-adjunto', texto: `Documento: ${m.adjunto.nombre}` }));
+    if (m.texto) raiz.append(crear('p', { texto: m.texto }));
+    return raiz;
   }
 
   function mensajeAlan(m) {
@@ -201,7 +218,7 @@
         crear('p', { texto: `Escriba su consulta en el campo de abajo para conversar con ${estado.asistente}.` })));
     }
     if (c) {
-      for (const m of c.mensajes) ui.mensajes.append(m.rol === 'usuario' ? mensajeUsuario(m.texto) : mensajeAlan(m).raiz);
+      for (const m of c.mensajes) ui.mensajes.append(m.rol === 'usuario' ? mensajeUsuario(m) : mensajeAlan(m).raiz);
       const ultimo = c.mensajes[c.mensajes.length - 1];
       const reintentar = () => generar({ reintentar: true });
       if (c.enCurso) {
@@ -299,6 +316,64 @@
     quitarErrorRedactor();
   }
 
+  // ---------- Documento adjunto ----------
+  const miles = (n) => n.toLocaleString('es');
+
+  function pintarAdjunto() {
+    const a = estado.adjunto;
+    ui.adjunto.hidden = !a && !estado.leyendoNombre;
+    ui.adjunto.classList.toggle('leyendo', Boolean(estado.leyendoNombre));
+    if (estado.leyendoNombre) {
+      ui.adjuntoNombre.textContent = estado.leyendoNombre;
+      ui.adjuntoMeta.textContent = 'Leyendo el documento…';
+      return;
+    }
+    if (!a) return;
+    ui.adjuntoNombre.textContent = a.nombre;
+    const partes = [];
+    if (a.paginas) partes.push(a.paginas === 1 ? '1 página' : `${miles(a.paginas)} páginas`);
+    partes.push(`${miles(a.texto.length)} caracteres`);
+    ui.adjuntoMeta.textContent = partes.join(' · ');
+  }
+
+  function quitarAdjunto() {
+    estado.leyendo++; // deja sin efecto una lectura que siga en curso
+    estado.adjunto = null;
+    estado.leyendoNombre = null;
+    pintarAdjunto();
+  }
+
+  async function elegirArchivo(archivo) {
+    if (!archivo) return;
+    quitarErrorRedactor();
+    const lectura = ++estado.leyendo;
+    estado.adjunto = null;
+    estado.leyendoNombre = archivo.name;
+    pintarAdjunto();
+    let documento;
+    try {
+      documento = await window.Alan.leerDocumento(archivo);
+    } catch (e) {
+      if (lectura !== estado.leyendo) return;
+      estado.leyendoNombre = null;
+      pintarAdjunto();
+      errorRedactor(e.message || 'No se pudo leer el documento. Pruebe con otro archivo.');
+      return;
+    }
+    if (lectura !== estado.leyendo) return;
+    estado.leyendoNombre = null;
+    const limite = estado.limites.maxCaracteresAdjunto;
+    if (documento.texto.length > limite) {
+      pintarAdjunto();
+      errorRedactor(`«${documento.nombre}» tiene ${miles(documento.texto.length)} caracteres y ${estado.asistente} puede leer hasta ${miles(limite)} (unas 4 páginas). Adjunte una parte más corta.`);
+      return;
+    }
+    estado.adjunto = documento;
+    pintarAdjunto();
+    anunciar(`Documento adjunto: ${documento.nombre}.`);
+    ui.mensaje.focus();
+  }
+
   // ---------- Respuesta de Alan ----------
   // Lee la respuesta por SSE. Devuelve { fin } si termino bien o { corte } si el balanceador
   // aviso que el nodo fallo a mitad. Sin ninguno de los dos, se perdio la conexion.
@@ -348,7 +423,9 @@
       const ultimo = conversacion.mensajes[conversacion.mensajes.length - 1];
       if (ultimo && ultimo.rol === 'asistente' && ultimo.incompleta) conversacion.mensajes.pop();
     } else {
-      conversacion.mensajes.push({ rol: 'usuario', texto: cuerpo.texto, fecha: new Date().toISOString() });
+      const enviado = { rol: 'usuario', texto: cuerpo.texto, fecha: new Date().toISOString() };
+      if (cuerpo.adjunto) enviado.adjunto = { nombre: cuerpo.adjunto.nombre, caracteres: cuerpo.adjunto.texto.length };
+      conversacion.mensajes.push(enviado);
       contarEnLista(conversacion); // la lista ya cuenta el mensaje enviado, sin esperar la respuesta
     }
     hiloPintado = id; // es la misma conversacion (aunque recien se haya creado): el hilo no vuelve a aparecer entero
@@ -413,10 +490,16 @@
       anunciar('Respuesta detenida.');
     } else if (fallo instanceof ErrorApi && NO_GUARDADO.has(fallo.codigo)) {
       await refrescar(id);
-      if (cuerpo.texto && idActual() === id) {
-        ui.mensaje.value = cuerpo.texto;
-        ajustarAltura();
-        guardarBorrador();
+      if (idActual() === id) {
+        if (cuerpo.texto) {
+          ui.mensaje.value = cuerpo.texto;
+          ajustarAltura();
+          guardarBorrador();
+        }
+        if (cuerpo.adjunto && !estado.adjunto && !estado.leyendoNombre) {
+          estado.adjunto = cuerpo.adjunto;
+          pintarAdjunto();
+        }
       }
       errorRedactor(fallo.message);
     } else {
@@ -519,6 +602,7 @@
     pintarLista();
     pintarHilo();
     restaurarBorrador();
+    quitarAdjunto();
   }
 
   async function abrir(id) {
@@ -532,6 +616,7 @@
       pintarLista();
       pintarHilo();
       restaurarBorrador();
+      quitarAdjunto();
     } catch (e) {
       if (pedido !== estado.pedido) return;
       if (e.codigo === 'no_encontrada') { quitarDeLista(id); irA(null, true); return; }
@@ -608,7 +693,11 @@
         : `${estado.asistente} está respondiendo en otra conversación. Espere a que termine para enviar otro mensaje.`);
       return;
     }
-    if (!texto) {
+    if (estado.leyendoNombre) {
+      errorRedactor('Espere a que termine de leerse el documento.');
+      return;
+    }
+    if (!texto && !estado.adjunto) {
       errorRedactor('Escriba un mensaje antes de enviarlo.');
       ui.mensaje.focus();
       return;
@@ -631,11 +720,42 @@
         estado.creando = false;
       }
     }
+    const cuerpo = { texto };
+    if (estado.adjunto) cuerpo.adjunto = estado.adjunto;
     ui.mensaje.value = '';
     ajustarAltura();
     guardarBorrador();
     quitarErrorRedactor();
-    generar({ texto });
+    quitarAdjunto();
+    generar(cuerpo);
+  });
+
+  ui.adjuntar.addEventListener('click', () => ui.archivo.click());
+  ui.archivo.addEventListener('change', () => {
+    const archivo = ui.archivo.files && ui.archivo.files[0];
+    ui.archivo.value = ''; // permite elegir el mismo archivo otra vez
+    elegirArchivo(archivo);
+  });
+  ui.quitarAdjunto.addEventListener('click', () => {
+    quitarAdjunto();
+    anunciar('Documento quitado.');
+    ui.adjuntar.focus();
+  });
+  // Arrastrar un archivo sobre el redactor tambien lo adjunta.
+  const conArchivos = (evento) => evento.dataTransfer && [...evento.dataTransfer.types].includes('Files');
+  ui.formulario.addEventListener('dragover', (evento) => {
+    if (!conArchivos(evento)) return;
+    evento.preventDefault();
+    ui.formulario.classList.add('arrastrando');
+  });
+  ui.formulario.addEventListener('dragleave', (evento) => {
+    if (!ui.formulario.contains(evento.relatedTarget)) ui.formulario.classList.remove('arrastrando');
+  });
+  ui.formulario.addEventListener('drop', (evento) => {
+    if (!conArchivos(evento)) return;
+    evento.preventDefault();
+    ui.formulario.classList.remove('arrastrando');
+    elegirArchivo(evento.dataTransfer.files[0]);
   });
 
   ui.mensaje.addEventListener('keydown', (evento) => {
@@ -772,6 +892,7 @@
     try {
       const sesion = await iniciarPagina();
       estado.asistente = sesion.asistente || estado.asistente;
+      if (sesion.limites) estado.limites = sesion.limites;
       ui.rotulo.textContent = `Mensaje para ${estado.asistente}`;
       estado.conversaciones = (await api('/api/conversaciones')).conversaciones;
     } catch (e) {

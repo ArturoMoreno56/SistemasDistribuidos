@@ -37,6 +37,20 @@ SERVIDOR LINUX (Ubuntu, servicio de systemd)
   Pruebas:  node pruebas/probar-balanceador.js  (base temporal, puerto 3999;
             se pueden correr con el servicio encendido)
 
+DOCUMENTOS ADJUNTOS
+  En el chat, "Adjuntar documento" (o arrastrar el archivo al campo del mensaje) acepta
+  PDF, Word (.docx) y texto (.txt, .md, .csv). El texto se saca en el navegador
+  (publico/js/documentos.js: lector propio para .docx; pdf.js de Mozilla, Apache 2.0,
+  copiado en publico/vendor/pdfjs/ y cargado solo al adjuntar un PDF). Al balanceador
+  llega solo el texto; los nodos no cambian.
+  Limite: maxCaracteresAdjunto (config/balanceador.json, 9000, unas 4 paginas), y
+  documento + mensaje tienen que entrar en el contexto de 4096 tokens. Si no, 400
+  "adjunto_grande". Sin texto (PDF escaneado) o .doc antiguo: se avisa en el navegador.
+  El documento va antes del pedido, entre marcas <<< >>>. Sin mensaje, se pide un
+  resumen. Queda guardado con el mensaje (columna "datos") y sigue en el historial de
+  las preguntas siguientes aunque se recorten mensajes mas nuevos. Una consulta con
+  documento pesa mas y el balanceo la manda al nodo con mas capacidad libre.
+
 USUARIOS DE PRUEBA
   La primera vez que arranca, el balanceador crea tres usuarios con
   conversaciones de ejemplo (scripts/semilla.js):
@@ -63,7 +77,9 @@ API
   POST   /api/conversaciones                crea una conversacion
   GET    /api/conversaciones/<id>           sus mensajes
   DELETE /api/conversaciones/<id>
-  POST   /api/conversaciones/<id>/mensajes  { texto } o { reintentar: true }
+  POST   /api/conversaciones/<id>/mensajes  { texto, adjunto? } o { reintentar: true }
+                                            adjunto = { nombre, texto }: documento cuyo texto ya
+                                            saco el navegador (ver DOCUMENTOS ADJUNTOS)
                                             -> respuesta de Alan por SSE
   GET    /api/estado                        nodos, cola, eventos y muestras
   GET    /api/consumo?desde=<ms>            consumo desde esa fecha (0 = todo)

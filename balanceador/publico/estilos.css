@@ -592,6 +592,28 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .redactor textarea { min-height: 72px; max-height: 200px; }
 .redactor-pie { display: flex; align-items: flex-start; justify-content: flex-end; gap: var(--e4); }
 .redactor-pie .campo-error { flex: 1; font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
+/* "Adjuntar documento" a la izquierda; "Enviar mensaje" sigue a la derecha. */
+.redactor-pie #adjuntar { margin-right: auto; }
+/* Documento elegido, antes de enviarlo */
+.adjunto {
+  display: flex;
+  align-items: center;
+  gap: var(--e3);
+  min-width: 0;
+  padding: var(--e2) var(--e2) var(--e2) var(--e3);
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+.adjunto-datos { display: grid; flex: 1; min-width: 0; }
+.adjunto-nombre { overflow: hidden; font-size: var(--texto-secundario); font-weight: var(--peso-medio); text-overflow: ellipsis; white-space: nowrap; }
+.adjunto-meta { color: var(--tinta-tenue); font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
+.adjunto.leyendo .adjunto-meta { color: var(--tinta-suave); }
+/* Arrastrar un archivo sobre el redactor */
+.redactor.arrastrando .redactor-columna { outline: 2px dashed var(--acento); outline-offset: var(--e2); border-radius: var(--radio); }
+/* Documento dentro de un mensaje enviado */
+.mensaje-adjunto { display: block; color: var(--tinta-suave); font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
+.mensaje-adjunto + p { margin-top: var(--e2); }
 
 /* ---------- 6. Monitoreo y consumo (paginas de analisis) ---------- */
 .pagina {
@@ -760,7 +782,11 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   .detalle-cabecera .boton-discreto { margin-left: auto; }
   .hilo { padding: var(--e4); }
   .redactor { padding: var(--e3) var(--e4) var(--e4); }
-  .redactor-pie { flex-direction: column; align-items: stretch; }
+  /* En el telefono: el error arriba, y "Adjuntar documento" y "Enviar mensaje" en una fila */
+  .redactor-pie { flex-wrap: wrap; align-items: stretch; gap: var(--e2) var(--e3); }
+  .redactor-pie .campo-error { flex-basis: 100%; order: -1; }
+  .redactor-pie #adjuntar { margin-right: 0; }
+  .redactor-pie #enviar, .redactor-pie #detener { flex: 1; }
 
   .pagina { gap: var(--e6); padding: var(--e6) var(--e4) var(--e12); }
   .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
