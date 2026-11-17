@@ -1,15 +1,17 @@
 BALANCEADOR - Cluster Alan
 ==========================
 
-Corre en el equipo coordinador (la PC de Arturo, direccion en cluster.json).
+Corre en el equipo coordinador: el servidor Ubuntu "alan-balanceador"
+(100.81.231.29, direccion en cluster.json), como servicio de systemd.
 Sin dependencias: no hace falta "npm install", solo Node.js 22.13 o superior
 (trae SQLite incluido, modulo node:sqlite).
 
 USAR
-  Iniciar:  doble clic en  balanceador\iniciar-balanceador.bat
+  Iniciar:  en el servidor arranca solo (ver SERVIDOR LINUX).
+            En Windows: doble clic en  balanceador\iniciar-balanceador.bat
             (dejar la ventana abierta; Ctrl+C para apagar)
   Ver:      http://localhost:3000            desde el coordinador
-            http://100.67.163.5:3000         desde cualquier equipo de la red Tailscale
+            http://100.81.231.29:3000        desde cualquier equipo de la red Tailscale
   Los nodos se anuncian solos. No hay lista de nodos que editar.
   Se puede apagar y volver a iniciar: los nodos se registran de nuevo en 3 s y
   no se pierden usuarios, conversaciones ni el registro de consultas.

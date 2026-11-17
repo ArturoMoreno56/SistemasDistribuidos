@@ -1,6 +1,6 @@
 {
   "_leeme": "Configuracion COMPARTIDA por todo el cluster. Cambiar solo de comun acuerdo y volver a ejecutar el instalador en TODOS los nodos.",
-  "coordinador": "http://100.67.163.5:3000",
+  "coordinador": "http://100.81.231.29:3000",
   "llamaTag": "b11714",
   "modeloRepo": "bartowski/Qwen2.5-7B-Instruct-GGUF",
   "modeloArchivo": "Qwen2.5-7B-Instruct-Q4_K_M.gguf",

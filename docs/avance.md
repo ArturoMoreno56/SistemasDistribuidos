@@ -2,6 +2,18 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 17/11/2026 - El balanceador pasa a un servidor propio
+
+El balanceador ya no corre en la PC de Arturo: ahora esta en un servidor Ubuntu de la red de la casa de Arturo (`arturoervert`, 192.168.100.67), unido a la tailnet como **alan-balanceador (100.81.231.29)**. Asi balanceador y nodos quedan en maquinas distintas y apagar la PC de Arturo solo tumba el nodo 1.
+
+- **Servidor:** Ubuntu 26.04, 8 nucleos, 15 GB de RAM (compartido con un servidor de ARK; el balanceador usa menos de 100 MB). Node 22 (NodeSource). Repo en `/home/arturo/SistemaDistribuido`, clonado con una deploy key de solo lectura (`~/.ssh/alan_deploy`, alias `github-alan`).
+- **Servicio:** `alan-balanceador.service` (systemd) -> `iniciar-balanceador.sh`. Arranca con el equipo y se reinicia solo. Logs con `journalctl -u alan-balanceador -f`. Despues de un `git pull`: `sudo systemctl restart alan-balanceador`.
+- **Datos:** `ALAN_DB=/home/arturo/alan-datos/alan.db`. Se copio la base de la PC de Arturo (mismo sha256): 3 usuarios, 8 conversaciones, 50 mensajes, 18 consultas, 2 numeros de nodo.
+- **Pruebas:** 34 de 34 en el servidor. La web responde por Tailscale desde la PC de Arturo.
+- **Tailscale:** ya estaba instalado, pero el equipo estaba borrado de la tailnet ("404: node not found"); se volvio a registrar con `tailscale up --hostname=alan-balanceador`. Conviene desactivar el vencimiento de la llave en el panel. MagicDNS no resuelve nombres desde Windows: se usa la IP.
+- **`cluster.json`:** `coordinador` = `http://100.81.231.29:3000`. **Cada nodo tiene que hacer `git pull` y volver a ejecutar `INSTALAR.bat`** (el instalador copia el coordinador en `nodo/config.json`). El instalador no cambia: ve al coordinador como un equipo remoto.
+- **Pendiente:** ufw esta inactivo en el servidor, asi que el puerto 3000 tambien responde en la red local (192.168.100.x), no solo por Tailscale (RNF-09). No se activo ufw para no cortar los puertos del servidor de ARK. En la PC de Arturo queda la regla de firewall "Balanceador Alan (Tailscale)" del 3000, ya sin uso.
+
 ## 16/11/2026 (noche) - Base de datos SQLite en el balanceador
 
 Los datos del balanceador pasaron de archivos JSON (`balanceador/datos/`) a una base **SQLite** con el modulo nativo `node:sqlite` (sigue sin dependencias). Solo en la PC del balanceador; los nodos no cambian.

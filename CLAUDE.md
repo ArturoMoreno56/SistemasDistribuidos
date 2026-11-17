@@ -18,9 +18,9 @@ Idioma del proyecto: **espanol** (codigo, comentarios, interfaz, documentacion).
 Navegador (3 usuarios con login)
         |
         v
-Balanceador (Node.js) en la PC de Arturo  -- sirve la web, guarda datos, reparte carga
+Balanceador (Node.js) en el servidor Ubuntu "alan-balanceador" (100.81.231.29)  -- sirve la web, guarda datos, reparte carga
         |  HTTP via Tailscale (red privada 100.x.y.z)
-        +--> Nodo 1: RTX 5060 Ti 16 GB  (PC de Arturo, mismo equipo que el balanceador)
+        +--> Nodo 1: RTX 5060 Ti 16 GB  (PC de Arturo, "pcarturomesa")
         +--> Nodo 2: RTX 3060 12 GB
         +--> Nodo 3: RX 9060 XT (AMD)
         +--> Nodo N: cualquiera que se anuncie
@@ -33,11 +33,11 @@ Principios que NO se negocian:
 - **Nodos sin estado:** las conversaciones, usuarios y registros viven solo en el balanceador. En cada consulta el balanceador envia el historial completo de la conversacion.
 - **Registro dinamico por latidos:** el balanceador NO tiene una lista fija de nodos. Los nodos se anuncian con latidos; el que deja de latir sale de la lista.
 - **El balanceador habla directo con llama-server** (`urlInferencia`) para la inferencia. El agente no esta en el camino de las respuestas.
-- Balanceador y nodo 1 son procesos separados aunque esten en la misma PC: se puede cerrar el nodo 1 y el balanceador sigue con los nodos 2 y 3. Si se apaga la PC de Arturo, cae todo (punto unico de falla aceptado).
+- El balanceador corre en una maquina propia (servidor Ubuntu en la casa de Arturo, sin GPU, como servicio de systemd) y los nodos en otras. Apagar la PC de cualquier nodo deja al cluster con los demas. Si se apaga el servidor, cae todo (punto unico de falla aceptado). Hasta el 17/11/2026 el balanceador corria en la PC de Arturo, junto al nodo 1.
 
 ## 3. Entorno y versiones fijas
 
-- Windows 11 en todos los equipos. Scripts de instalacion en **bash para Git Bash**. Finales de linea **LF** en los `.sh` (CRLF rompe Git Bash).
+- Windows 11 en todos los nodos; el balanceador en Ubuntu Server 26.04 (Node 22, servicio `alan-balanceador`, instalacion en `balanceador/LEEME.txt`). Scripts de instalacion del nodo en **bash para Git Bash**. Finales de linea **LF** en los `.sh` (CRLF rompe Git Bash).
 - Node.js 18+ en los nodos (preferir LTS actual). El balanceador necesita **22.13+** por `node:sqlite`.
 - Red: **Tailscale**, una sola tailnet con los 3 integrantes invitados. Firewall de Windows abierto solo para `100.64.0.0/10`.
 - llama.cpp release **b11714**. Backend por GPU:
@@ -70,13 +70,13 @@ Probado en Linux con un llama-server simulado (arranque, latidos, reinicio, apag
 
 ### Hecho: balanceador y web (`balanceador/`)
 
-Sin dependencias (solo modulos nativos de Node; no hay `npm install`). Se inicia con `iniciar-balanceador.bat` (con `--disable-warning=ExperimentalWarning`, porque `node:sqlite` todavia figura como experimental). Rutas, tablas y datos detallados en `balanceador/LEEME.txt`.
+Sin dependencias (solo modulos nativos de Node; no hay `npm install`). En el servidor lo arranca systemd (`alan-balanceador.service` -> `iniciar-balanceador.sh`); en Windows, `iniciar-balanceador.bat` (ambos con `--disable-warning=ExperimentalWarning`, porque `node:sqlite` todavia figura como experimental). Rutas, tablas y datos detallados en `balanceador/LEEME.txt`.
 
 - `servidor.js`: rutas HTTP. Latido, login/logout/sesion, conversaciones (listar, crear, leer, eliminar, `POST /api/conversaciones/<id>/mensajes`), `GET /api/estado` (monitoreo) y `GET /api/consumo?desde=<ms>`. Sirve `publico/` con una politica de contenido que **no permite scripts ni estilos en linea** (las pruebas lo verifican).
 - `src/registro.js`: lista de nodos por latidos, baja a los 10 s, rechazo de nodos con otro `modelo`, `llamaTag` o `contextoPorConsulta` (los compara con `cluster.json`; quedan en `rechazados` para mostrarlos), numero fijo de cada nodo y eventos.
 - `src/balanceo.js`: peso, carga relativa, eleccion de nodo, slots y cola.
 - `src/inferencia.js`: consulta a llama-server en streaming (`http` nativo), tiempos de espera, reintento y penalizacion.
-- `src/db.js`: base **SQLite** (`node:sqlite`, un solo archivo, modo WAL, claves foraneas). Tablas `usuarios`, `conversaciones`, `mensajes` (una fila por mensaje; lo propio de cada uno en la columna JSON `datos`), `consultas`, `nodos` (numero fijo) y `ajustes` (clave de firma de sesiones). Migraciones numeradas con `PRAGMA user_version`: para cambiar el esquema se agrega un paso al final, nunca se edita uno viejo. La ruta sale de `ALAN_DB` en `balanceador/.env` (fuera de git; modelo en `.env.ejemplo`); en la PC de Arturo es `C:\Users\Arturo\Desktop\alan-datos\alan.db`. Sin `.env`: `balanceador/datos/alan.db`. Solo existe en el equipo del balanceador.
+- `src/db.js`: base **SQLite** (`node:sqlite`, un solo archivo, modo WAL, claves foraneas). Tablas `usuarios`, `conversaciones`, `mensajes` (una fila por mensaje; lo propio de cada uno en la columna JSON `datos`), `consultas`, `nodos` (numero fijo) y `ajustes` (clave de firma de sesiones). Migraciones numeradas con `PRAGMA user_version`: para cambiar el esquema se agrega un paso al final, nunca se edita uno viejo. La ruta sale de `ALAN_DB` en `balanceador/.env` (fuera de git; modelo en `.env.ejemplo`); en el servidor es `/home/arturo/alan-datos/alan.db` (la copia vieja de la PC de Arturo, `C:\Users\Arturo\Desktop\alan-datos\alan.db`, ya no se usa). Sin `.env`: `balanceador/datos/alan.db`. Solo existe en el equipo del balanceador.
 - `src/auth.js` (scrypt, cookie firmada), `src/conversaciones.js`, `src/alan.js` + `config/alan.json`, `src/consultas.js` (registro y consumo calculado con SQL; en memoria solo las ultimas de esta ejecucion, para el monitoreo), `src/metricas.js` (muestras para los graficos, en memoria a proposito).
 - `scripts/migrar-json.js`: importa los datos de la version anterior (JSON en `balanceador/datos/`). Lo corre solo el balanceador si la base no tiene usuarios; no importa dos veces.
 - `scripts/semilla.js`: crea en el primer arranque los usuarios `arturo`, `ariel` y `guillermo` (clave = usuario + `123`) con conversaciones de ejemplo.
