@@ -66,7 +66,7 @@ Probado en Linux con un llama-server simulado (arranque, latidos, reinicio, apag
 ### Pendiente en el nodo
 - Probar el instalador en las 3 PCs.
 - ~~Metricas en la RX 9060 XT real~~: confirmado el 17/11 en pc-ariel (uso y VRAM llegan; temperatura y potencia `null`, como se esperaba).
-- Confirmar en la RTX 3060 que con varias consultas a la vez la velocidad total sube. En la RX 9060 XT (Vulkan) ya se confirmo el 17/11: 38 t/s sola, ~20 t/s cada una con 4 a la vez, 54 t/s en total.
+- ~~Velocidad con varias consultas a la vez en la 3060 y la RX 9060 XT~~: confirmado el 17/11 con la cache unificada. RX 9060 XT (Vulkan): 38 t/s sola, 43 a 54 t/s en total con 4 a la vez. RTX 3060: 64 t/s sola, 85 t/s en total con 4 a la vez.
 
 ### Hecho: balanceador y web (`balanceador/`)
 

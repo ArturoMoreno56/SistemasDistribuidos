@@ -2,6 +2,24 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 17/11/2026 (tarde) - Prueba de carga con los 3 nodos reales
+
+Los tres nodos conectados con contexto 8192: 5060 Ti (85,6 t/s, 4 slots), RX 9060 XT (38,4 t/s, 4 slots, Vulkan) y RTX 3060 de Guillermo (64,2 t/s, 4 slots). `node carga.js --usuarios 12 --consultas 3` con 2 y con 3 nodos:
+
+| | 2 nodos | 3 nodos |
+|---|---|---|
+| Consultas bien | 36 de 36 | 36 de 36 |
+| Duracion | 57,5 s | 44,5 s |
+| Tokens/s del cluster | 190 | 258,5 |
+| Primer token p50 / p95 | 4,8 s / 8,0 s | 0,48 s / 3,2 s |
+| Cola maxima | 4 | 0 |
+| Reparto (nodo 1 / 2 / 3) | 72 % / 28 % / - | 50 % / 17 % / 33 % |
+
+- El reparto sigue a la capacidad (45 % / 20 % / 34 % de la capacidad total).
+- Con 12 usuarios y 12 slots ya no hay cola: el primer token baja de 4,8 s a 0,5 s.
+- La 3060 con 4 a la vez aporto 85 t/s (64 sola): la cache unificada tambien sirve en CUDA 12 / Ampere.
+- Falta la medicion con 1 nodo (que Ariel y Guillermo cierren el suyo un minuto) y la prueba de caida en vivo.
+
 ## 17/11/2026 (tarde) - Balanceador reestructurado como aplicacion Express
 
 Pedido de Arturo: el balanceador era un solo `servidor.js` de 500 lineas con todas las rutas a mano. Ahora es una app **Express 5.1.0** por capas (detalle en `balanceador/LEEME.txt`, CARPETAS):

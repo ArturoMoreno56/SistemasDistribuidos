@@ -1,0 +1,37 @@
+usuarioSimulado,cuenta,orden,pregunta,tipo,resultado,codigo,numero,nodo,gpu,tokensEntrada,tokensSalida,tokensPorSegundo,msPrimerToken,msPrimerTokenNodo,msTotal,intentos,inicio
+1,arturo,1,c01,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,136,122,68.1,488,485,2267,1,2026-11-17T14:47:02.186Z
+4,arturo,1,c07,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,148,189,67.6,476,473,3256,1,2026-11-17T14:47:03.187Z
+7,arturo,1,l01,larga,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,508,224,67.2,433,429,3750,1,2026-11-17T14:47:03.724Z
+2,ariel,1,c03,corta,ok,,3,desktop-3s27g94,NVIDIA GeForce RTX 3060,160,136,35.3,364,361,4191,1,2026-11-17T14:47:04.114Z
+1,arturo,2,c02,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,283,186,66.6,38,35,2814,1,2026-11-17T14:47:05.001Z
+7,arturo,2,c03,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,783,192,64.5,44,41,3004,1,2026-11-17T14:47:06.728Z
+6,guillermo,1,c12,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,139,431,65.6,448,445,6999,1,2026-11-17T14:47:06.959Z
+12,guillermo,1,c02,corta,ok,,2,pc-ariel,AMD Radeon RX 9060 XT,135,102,26.5,3162,3161,6975,1,2026-11-17T14:47:06.990Z
+5,ariel,1,c09,corta,ok,,3,desktop-3s27g94,NVIDIA GeForce RTX 3060,141,271,39.6,807,804,7640,1,2026-11-17T14:47:07.596Z
+1,arturo,3,l01,larga,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,867,216,66,140,136,3398,1,2026-11-17T14:47:08.400Z
+10,arturo,1,l04,larga,ok,,3,desktop-3s27g94,NVIDIA GeForce RTX 3060,438,317,38.9,774,772,8901,1,2026-11-17T14:47:08.898Z
+8,ariel,1,l02,larga,ok,,3,desktop-3s27g94,NVIDIA GeForce RTX 3060,477,364,39.8,789,787,9907,1,2026-11-17T14:47:09.887Z
+3,guillermo,1,c05,corta,ok,,2,pc-ariel,AMD Radeon RX 9060 XT,147,191,23.9,3240,3239,11172,1,2026-11-17T14:47:11.110Z
+4,arturo,2,c08,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,375,517,60.3,42,40,8600,1,2026-11-17T14:47:11.787Z
+6,guillermo,2,c01,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,596,316,56.8,39,37,5589,1,2026-11-17T14:47:12.548Z
+7,arturo,3,c04,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,1040,388,58,48,46,6720,1,2026-11-17T14:47:13.448Z
+6,guillermo,3,c02,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,937,106,67.5,40,37,1596,1,2026-11-17T14:47:14.145Z
+10,arturo,2,c09,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,787,328,65.3,725,723,5732,1,2026-11-17T14:47:14.630Z
+2,ariel,2,c04,corta,ok,,3,desktop-3s27g94,NVIDIA GeForce RTX 3060,361,419,37.5,128,127,11247,1,2026-11-17T14:47:15.361Z
+3,guillermo,2,c06,corta,ok,,3,desktop-3s27g94,NVIDIA GeForce RTX 3060,376,161,39,237,235,4347,1,2026-11-17T14:47:15.457Z
+12,guillermo,2,l01,larga,ok,,2,pc-ariel,AMD Radeon RX 9060 XT,635,241,28,854,852,9424,1,2026-11-17T14:47:16.414Z
+11,ariel,1,c11,corta,ok,,2,pc-ariel,AMD Radeon RX 9060 XT,139,368,26.3,3165,3164,17121,1,2026-11-17T14:47:17.130Z
+5,ariel,2,c10,corta,ok,,3,desktop-3s27g94,NVIDIA GeForce RTX 3060,440,342,34.8,139,137,9945,1,2026-11-17T14:47:17.541Z
+8,ariel,2,c05,corta,ok,,3,desktop-3s27g94,NVIDIA GeForce RTX 3060,878,281,35.9,608,606,8401,1,2026-11-17T14:47:18.288Z
+4,arturo,3,l04,larga,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,1220,326,51,163,161,6540,1,2026-11-17T14:47:18.327Z
+12,guillermo,3,c03,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,927,160,66.9,300,298,2679,1,2026-11-17T14:47:19.093Z
+8,ariel,3,c06,corta,ok,,3,desktop-3s27g94,NVIDIA GeForce RTX 3060,1197,179,47,91,88,3876,1,2026-11-17T14:47:22.164Z
+2,ariel,3,l02,larga,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,1148,513,68.8,571,566,8015,1,2026-11-17T14:47:23.376Z
+9,guillermo,1,l03,larga,ok,,2,pc-ariel,AMD Radeon RX 9060 XT,442,557,25.3,3181,3178,25188,1,2026-11-17T14:47:25.180Z
+3,guillermo,3,l03,larga,ok,,3,desktop-3s27g94,NVIDIA GeForce RTX 3060,869,438,49.5,1067,1064,9884,1,2026-11-17T14:47:25.342Z
+10,arturo,3,c10,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,1143,690,59.8,1301,1300,12820,1,2026-11-17T14:47:27.451Z
+5,ariel,3,c11,corta,ok,,3,desktop-3s27g94,NVIDIA GeForce RTX 3060,812,545,52.5,103,101,10459,1,2026-11-17T14:47:28.000Z
+9,guillermo,2,c07,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,1037,305,76.2,1770,1768,5762,1,2026-11-17T14:47:30.942Z
+11,ariel,2,c12,corta,ok,,2,pc-ariel,AMD Radeon RX 9060 XT,536,474,34.5,2354,2352,16059,1,2026-11-17T14:47:33.189Z
+9,guillermo,3,c08,corta,ok,,1,pcarturomesa,NVIDIA GeForce RTX 5060 Ti,1380,580,79.8,677,676,7937,1,2026-11-17T14:47:38.880Z
+11,ariel,3,c01,corta,ok,,3,desktop-3s27g94,NVIDIA GeForce RTX 3060,1036,334,61.7,5808,5805,11199,1,2026-11-17T14:47:44.388Z
