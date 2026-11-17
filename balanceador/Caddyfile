@@ -1,0 +1,7 @@
+# Alan: HTTPS publico por el tunel de playit -> balanceador (puerto 3000).
+# Caddy pide y renueva el certificado de Let's Encrypt solo.
+sistemasdistribuidos.playit.plus {
+	reverse_proxy localhost:3000 {
+		flush_interval -1
+	}
+}
