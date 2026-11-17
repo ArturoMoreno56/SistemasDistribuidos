@@ -10,6 +10,7 @@ Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesio
 - Chat: selector de modelo junto a adjuntar y aclaracion debajo de la caja con el avanzado ("mas lento y menos equipos"); "(no disponible)" y aviso en rojo si no hay ningun nodo. Revisado en el navegador (claro, oscuro, 375 px).
 - Nodo 1 (pcarturomesa, 5060 Ti) pasado al 14B: llama-bench 45,1 t/s (el 7B daba 85,6), 12,2 GB de VRAM con 2 slots, 42 t/s cada una con 2 a la vez. Sin razonamiento visible ni caracteres chinos en las pruebas; resolvio bien una cuenta de horas que el 7B suele errar.
 - Descarga: una sola conexion a Hugging Face iba a 0,4 MB/s; en 8 partes en paralelo, 9 GB en unos 4 minutos.
+- Publicado en el servidor (0.6.0, esquema 2 de la base aplicado). Con el cluster real: rapido -> nodo 2 (36 t/s, primer token 0,15 s), avanzado -> nodo 1 (44 t/s, primer token 1,3 s). A la misma pregunta (ano bisiesto) el 7B mezclo un dato falso ("11 minutos y 14 segundos que se suma") y el 14B respondio bien.
 
 ## 17/11/2026 (noche) - Estrategias de balanceo intercambiables (RF-27)
 
