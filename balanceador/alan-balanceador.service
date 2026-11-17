@@ -1,0 +1,23 @@
+# Servicio de systemd del balanceador de Alan (servidor Linux).
+# Arranca con el equipo y se reinicia solo si se cae. Instalacion en LEEME.txt:
+#   sudo cp alan-balanceador.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now alan-balanceador
+# Si el usuario o la carpeta del repo son otros, cambiar User y WorkingDirectory.
+# Logs:  journalctl -u alan-balanceador -f
+
+[Unit]
+Description=Balanceador del cluster Alan
+Wants=network-online.target tailscaled.service
+After=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+User=arturo
+WorkingDirectory=/home/arturo/SistemaDistribuido/balanceador
+ExecStart=/usr/bin/env bash iniciar-balanceador.sh
+Restart=always
+RestartSec=3
+# La base SQLite va donde diga ALAN_DB en balanceador/.env
+
+[Install]
+WantedBy=multi-user.target

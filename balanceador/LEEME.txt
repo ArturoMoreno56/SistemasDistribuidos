@@ -14,6 +14,27 @@ USAR
   Se puede apagar y volver a iniciar: los nodos se registran de nuevo en 3 s y
   no se pierden usuarios, conversaciones ni el registro de consultas.
 
+SERVIDOR LINUX (Ubuntu, servicio de systemd)
+  Una sola vez, en el servidor (ya unido a la tailnet con "tailscale up"):
+    1. Node.js 22:
+         curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+         sudo apt-get install -y nodejs
+    2. Repo en /home/arturo/SistemaDistribuido y base fuera del repo:
+         mkdir -p ~/alan-datos
+         echo "ALAN_DB=/home/arturo/alan-datos/alan.db" > balanceador/.env
+    3. Servicio (si el usuario o la carpeta cambian, editar el .service):
+         sudo cp balanceador/alan-balanceador.service /etc/systemd/system/
+         sudo systemctl daemon-reload
+         sudo systemctl enable --now alan-balanceador
+    4. Firewall, si ufw esta activo (puerto 3000 solo para Tailscale):
+         sudo ufw allow from 100.64.0.0/10 to any port 3000 proto tcp
+  Uso diario:
+    sudo systemctl restart alan-balanceador     (despues de un git pull)
+    systemctl status alan-balanceador
+    journalctl -u alan-balanceador -f           (log en vivo)
+  Pruebas:  node pruebas/probar-balanceador.js  (base temporal, puerto 3999;
+            se pueden correr con el servicio encendido)
+
 USUARIOS DE PRUEBA
   La primera vez que arranca, el balanceador crea tres usuarios con
   conversaciones de ejemplo (scripts/semilla.js):
