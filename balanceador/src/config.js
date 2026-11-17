@@ -6,6 +6,8 @@
  *                                  version de llama.cpp, contexto y puertos.
  *   config/alan.json               personalidad de Alan: prompt de sistema, temperatura y
  *                                  max_tokens. El navegador nunca la envia ni la cambia (RF-13).
+ *   .env (balanceador/)            lo propio de este equipo, fuera del repositorio:
+ *                                  ALAN_DB = ruta del archivo SQLite (ver .env.ejemplo).
  *   config/balanceador.json        lo propio del balanceador:
  *
  *     expiracionNodoMs      sin latido por este tiempo, el nodo sale de la lista (RNF-02: 10 s)
@@ -21,19 +23,31 @@
  *     muestreoMs            cada cuanto se guarda una muestra de cada nodo para los graficos
  *     historialMinutos      cuanto historial de muestras se conserva en memoria
  *
- * Para las pruebas: PUERTO cambia el puerto, DATOS_DIR la carpeta de datos y
- * BALANCEADOR_CONFIG apunta a un JSON cuyos valores pisan los de config/balanceador.json.
+ * Variables de entorno (una variable ya definida gana sobre la del .env; asi las pruebas
+ * nunca tocan la base real):
+ *   ALAN_DB             archivo SQLite. Sin valor: balanceador/datos/alan.db
+ *   PUERTO              puerto del balanceador
+ *   BALANCEADOR_CONFIG  JSON cuyos valores pisan los de config/balanceador.json (pruebas)
+ *   ALAN_DATOS_JSON     carpeta con los datos viejos en JSON a importar (scripts/migrar-json.js).
+ *                       Sin valor: balanceador/datos/
  */
 
 const fs = require('fs');
 const path = require('path');
 
-const RAIZ = path.resolve(__dirname, '..', '..');
+const DIR = path.join(__dirname, '..');
+const RAIZ = path.resolve(DIR, '..');
 const leer = (ruta) => JSON.parse(fs.readFileSync(ruta, 'utf8'));
 
+const RUTA_ENV = path.join(DIR, '.env');
+if (fs.existsSync(RUTA_ENV)) process.loadEnvFile(RUTA_ENV);
+
 const cluster = leer(path.join(RAIZ, 'cluster.json'));
-const propio = leer(path.join(__dirname, '..', 'config', 'balanceador.json'));
+const propio = leer(path.join(DIR, 'config', 'balanceador.json'));
 const pruebas = process.env.BALANCEADOR_CONFIG ? leer(process.env.BALANCEADOR_CONFIG) : {};
+
+// Una ruta relativa en el .env se toma desde la carpeta del balanceador.
+const ruta = (valor, porDefecto) => path.resolve(DIR, valor && valor.trim() ? valor.trim() : porDefecto);
 
 module.exports = {
   ...propio,
@@ -43,7 +57,8 @@ module.exports = {
   modelo: cluster.modeloArchivo,
   llamaTag: cluster.llamaTag,
   contextoPorConsulta: cluster.contextoPorConsulta,
-  alan: leer(path.join(__dirname, '..', 'config', 'alan.json')),
-  dirPublico: path.join(__dirname, '..', 'publico'),
-  dirDatos: path.resolve(process.env.DATOS_DIR || path.join(__dirname, '..', 'datos')),
+  alan: leer(path.join(DIR, 'config', 'alan.json')),
+  dirPublico: path.join(DIR, 'publico'),
+  rutaDb: ruta(process.env.ALAN_DB, path.join('datos', 'alan.db')),
+  dirDatosJson: ruta(process.env.ALAN_DATOS_JSON, 'datos'),
 };

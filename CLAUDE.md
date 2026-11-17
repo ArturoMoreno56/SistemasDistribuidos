@@ -38,7 +38,7 @@ Principios que NO se negocian:
 ## 3. Entorno y versiones fijas
 
 - Windows 11 en todos los equipos. Scripts de instalacion en **bash para Git Bash**. Finales de linea **LF** en los `.sh` (CRLF rompe Git Bash).
-- Node.js 18+ (preferir LTS actual).
+- Node.js 18+ en los nodos (preferir LTS actual). El balanceador necesita **22.13+** por `node:sqlite`.
 - Red: **Tailscale**, una sola tailnet con los 3 integrantes invitados. Firewall de Windows abierto solo para `100.64.0.0/10`.
 - llama.cpp release **b11714**. Backend por GPU:
   - NVIDIA RTX 50xx (Blackwell, la 5060 Ti): build CUDA mas nuevo del release (necesita CUDA 12.8+ / 13.x y driver reciente, 580+ para CUDA 13).
@@ -70,17 +70,19 @@ Probado en Linux con un llama-server simulado (arranque, latidos, reinicio, apag
 
 ### Hecho: balanceador y web (`balanceador/`)
 
-Sin dependencias (solo modulos nativos de Node; no hay `npm install`). Se inicia con `iniciar-balanceador.bat`. Rutas, archivos y datos detallados en `balanceador/LEEME.txt`.
+Sin dependencias (solo modulos nativos de Node; no hay `npm install`). Se inicia con `iniciar-balanceador.bat` (con `--disable-warning=ExperimentalWarning`, porque `node:sqlite` todavia figura como experimental). Rutas, tablas y datos detallados en `balanceador/LEEME.txt`.
 
 - `servidor.js`: rutas HTTP. Latido, login/logout/sesion, conversaciones (listar, crear, leer, eliminar, `POST /api/conversaciones/<id>/mensajes`), `GET /api/estado` (monitoreo) y `GET /api/consumo?desde=<ms>`. Sirve `publico/` con una politica de contenido que **no permite scripts ni estilos en linea** (las pruebas lo verifican).
 - `src/registro.js`: lista de nodos por latidos, baja a los 10 s, rechazo de nodos con otro `modelo`, `llamaTag` o `contextoPorConsulta` (los compara con `cluster.json`; quedan en `rechazados` para mostrarlos), numero fijo de cada nodo y eventos.
 - `src/balanceo.js`: peso, carga relativa, eleccion de nodo, slots y cola.
 - `src/inferencia.js`: consulta a llama-server en streaming (`http` nativo), tiempos de espera, reintento y penalizacion.
-- `src/auth.js` (scrypt, cookie firmada), `src/conversaciones.js`, `src/alan.js` + `config/alan.json`, `src/consultas.js` (`datos/consultas.jsonl` y resumen de consumo), `src/metricas.js` (muestras para los graficos), `src/almacen.js` (escritura atomica).
+- `src/db.js`: base **SQLite** (`node:sqlite`, un solo archivo, modo WAL, claves foraneas). Tablas `usuarios`, `conversaciones`, `mensajes` (una fila por mensaje; lo propio de cada uno en la columna JSON `datos`), `consultas`, `nodos` (numero fijo) y `ajustes` (clave de firma de sesiones). Migraciones numeradas con `PRAGMA user_version`: para cambiar el esquema se agrega un paso al final, nunca se edita uno viejo. La ruta sale de `ALAN_DB` en `balanceador/.env` (fuera de git; modelo en `.env.ejemplo`); en la PC de Arturo es `C:\Users\Arturo\Desktop\alan-datos\alan.db`. Sin `.env`: `balanceador/datos/alan.db`. Solo existe en el equipo del balanceador.
+- `src/auth.js` (scrypt, cookie firmada), `src/conversaciones.js`, `src/alan.js` + `config/alan.json`, `src/consultas.js` (registro y consumo calculado con SQL; en memoria solo las ultimas de esta ejecucion, para el monitoreo), `src/metricas.js` (muestras para los graficos, en memoria a proposito).
+- `scripts/migrar-json.js`: importa los datos de la version anterior (JSON en `balanceador/datos/`). Lo corre solo el balanceador si la base no tiene usuarios; no importa dos veces.
 - `scripts/semilla.js`: crea en el primer arranque los usuarios `arturo`, `ariel` y `guillermo` (clave = usuario + `123`) con conversaciones de ejemplo.
 - `config/balanceador.json`: tiempos de espera y tamano de la cola (cada clave explicada en `src/config.js`).
 - `publico/`: `login.html`, `index.html` (chat), `nodos.html` (monitoreo), `consumo.html`, `estilos.css` (toda la estetica en variables, tema claro y oscuro) y `js/` (`comun.js`, `login.js`, `chat.js`, `nodos.js`, `consumo.js`). Perfil de diseno y decisiones de interfaz en `.ux-profile.md`: **leerlo antes de tocar la web**.
-- `pruebas/nodo-simulado.js` y `pruebas/probar-balanceador.js`: 33 pruebas automaticas con nodos simulados (`node pruebas/probar-balanceador.js`, usa el puerto 3999 y una carpeta de datos temporal). **Correrlas despues de cada cambio en el balanceador.**
+- `pruebas/nodo-simulado.js` y `pruebas/probar-balanceador.js`: 34 pruebas automaticas con nodos simulados (`node pruebas/probar-balanceador.js`, usa el puerto 3999 y una base temporal; definen `ALAN_DB`, que gana sobre el `.env`, asi nunca tocan la base real). **Correrlas despues de cada cambio en el balanceador.**
 
 Respuesta de `POST /api/conversaciones/<id>/mensajes` al navegador, por SSE con eventos propios (no se reenvia el formato de llama-server): `{tipo:"inicio",nodo,numero,gpu}`, `{tipo:"texto",texto}`, `{tipo:"fin",nodo,numero,gpu,tokensEntrada,tokensSalida,tokensPorSegundo,msPrimerToken,msTotal,intentos,titulo}`, `{tipo:"error",codigo,mensaje}`. La respuesta HTTP empieza recien con el primer token: antes de eso los errores son codigos normales (503 `ocupado` / `sin_nodos`, 400 `consulta_invalida`). El chat no muestra que nodo respondio (decision del grupo); eso se ve en Nodos y Consumo.
 
@@ -154,12 +156,13 @@ Node.js liviano. Dependencias minimas (Express esta bien; nada de frameworks pes
 - Un nodo que falla (no conecta, no responde, HTTP 503, o corta a mitad) queda **penalizado**: no recibe consultas por `penalizacionMs` o hasta que su latido pase de no listo a `listo`. Un HTTP 500 no penaliza (puede ser culpa de la consulta), solo se reintenta en otro nodo.
 - Opcional (RF-27): estrategias intercambiables por configuracion (`round-robin`, `menos-conexiones`, `ponderado-por-peso`) para compararlas.
 
-### Persistencia
-Archivos en `balanceador/datos/`, sin base de datos:
-- `usuarios.json`: 3 usuarios de prueba con hash de contrasena.
-- `conversaciones/<usuario>/<id>.json`: mensajes de cada conversacion.
-- `consultas.jsonl`: una linea por consulta (usuario, conversacion, nodo, tokens entrada/salida, tiempo hasta primer token, tiempo total, tokens/s, resultado, fecha). Base de los modulos de consumo y de las pruebas.
-- Escrituras atomicas (escribir a temporal y renombrar).
+### Persistencia (hecho: SQLite)
+Un archivo SQLite con el modulo nativo `node:sqlite` (sin servidor de base de datos, RNF-14), solo en el equipo del balanceador. Esquema en `balanceador/src/db.js`:
+- `usuarios`: 3 usuarios de prueba con hash de contrasena.
+- `conversaciones` + `mensajes`: una fila por mensaje; toda consulta filtra por el usuario de la sesion.
+- `consultas`: una fila por consulta (usuario, conversacion, nodo, tokens entrada/salida, tiempo hasta primer token, tiempo total, tokens/s, resultado, fecha). Base de los modulos de consumo y de las pruebas.
+- Transacciones para lo que escribe varias filas (guardar una conversacion).
+- MySQL se descarto: seria un servidor mas en la misma PC (que ya es el punto unico de falla) y una dependencia, sin mejorar nada de lo que se evalua.
 - Script `semilla` que crea los 3 usuarios con conversaciones de ejemplo (RF-02). Nombres de usuario: por ahora `arturo`, `ariel` y `guillermo` (el grupo puede cambiarlos en `scripts/semilla.js`).
 
 ### Configuracion de Alan (RF-11 a RF-13)
@@ -225,7 +228,7 @@ No funcionales: RNF-01 sigue con nodos caidos; RNF-02 baja en <= 10 s; RNF-03 al
     config/alan.json    personalidad de Alan
     config/balanceador.json
     publico/            HTML, CSS, JS del frontend
-    datos/              usuarios, conversaciones, consultas.jsonl (no versionar datos reales)
+    .env                ALAN_DB = ruta de la base SQLite (no versionar; modelo en .env.ejemplo)
     scripts/semilla.js
   evaluacion/
     carga.js            usuarios simulados (RF-35)

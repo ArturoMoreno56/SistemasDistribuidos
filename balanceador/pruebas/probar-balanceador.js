@@ -2,16 +2,17 @@
 /*
  * probar-balanceador.js - Pruebas automaticas del balanceador, sin GPU.
  *
- * Levanta un balanceador en el puerto 3999, con una carpeta de datos temporal, y nodos
+ * Levanta un balanceador en el puerto 3999, con una base SQLite temporal, y nodos
  * simulados (nodo-simulado.js). Revisa:
  *   - login, sesion, aislamiento entre usuarios, conversaciones, contexto y persistencia
  *   - alta y baja de nodos, rechazo por version distinta
  *   - streaming, reparto por carga relativa, slots, cola y 503
  *   - reintento antes del primer token, fallo a mitad, cancelacion
- *   - estado detallado para el monitoreo y registro de consultas
+ *   - estado detallado para el monitoreo y registro de consultas en la base
+ *   - importacion de los datos viejos en JSON
  *
  * Uso:  node pruebas/probar-balanceador.js      (o  npm test  dentro de balanceador/)
- * No toca al balanceador real (puerto 3000), ni sus datos, ni a los nodos reales.
+ * No toca al balanceador real (puerto 3000), ni su base (la del .env), ni a los nodos reales.
  */
 
 const assert = require('assert');
@@ -25,6 +26,16 @@ const PUERTO = 3999;
 const BASE = `http://127.0.0.1:${PUERTO}`;
 const DIR = path.resolve(__dirname, '..');
 const DATOS = path.join(os.tmpdir(), `alan-prueba-datos-${process.pid}`);
+const RUTA_DB = path.join(DATOS, 'alan.db');
+
+// Lee la base de prueba directamente (solo lectura; el balanceador sigue escribiendo).
+function consultarDb(texto, ...parametros) {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(RUTA_DB, { readOnly: true });
+  try { return db.prepare(texto).all(...parametros).map((f) => ({ ...f })); } finally { db.close(); }
+}
+const CAMPOS_CONSULTA = 'fecha, usuario, conversacion, nodo, numero, gpu, tokensEntrada, tokensSalida, tokensPorSegundo, '
+  + 'msPrimerToken, msTotal, intentos, motivoFin, peso, resultado';
 
 // Tiempos cortos para que las pruebas no tarden. La expiracion queda en los 10 s reales.
 const CONFIG_PRUEBA = {
@@ -154,17 +165,21 @@ async function principal() {
   fs.writeFileSync(rutaConfig, JSON.stringify(CONFIG_PRUEBA));
   let salida = '';
   let balanceador;
-  const arrancar = () => {
-    balanceador = spawn(process.execPath, ['servidor.js'], {
+  const arrancar = (extra = {}) => {
+    balanceador = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'servidor.js'], {
       cwd: DIR,
-      env: { ...process.env, PUERTO: String(PUERTO), BALANCEADOR_CONFIG: rutaConfig, DATOS_DIR: DATOS },
+      // ALAN_DB y ALAN_DATOS_JSON definidos aca ganan sobre los del .env: nunca se toca la base real.
+      env: {
+        ...process.env, PUERTO: String(PUERTO), BALANCEADOR_CONFIG: rutaConfig,
+        ALAN_DB: RUTA_DB, ALAN_DATOS_JSON: path.join(DATOS, 'sin-datos-viejos'), ...extra,
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     balanceador.stdout.on('data', (t) => { salida += t; });
     balanceador.stderr.on('data', (t) => { salida += t; });
   };
   arrancar();
-  const leerRegistro = () => fs.readFileSync(path.join(DATOS, 'consultas.jsonl'), 'utf8').trim().split('\n').map((x) => JSON.parse(x));
+  const leerRegistro = () => consultarDb(`SELECT ${CAMPOS_CONSULTA} FROM consultas ORDER BY id`);
 
   const simulados = [];
   const crear = async (opciones) => {
@@ -256,9 +271,11 @@ async function principal() {
       const completa = (await leerConversacion(lista[0].id)).cuerpo;
       assert.strictEqual(completa.mensajes[0].rol, 'usuario');
       assert.strictEqual(completa.mensajes[1].rol, 'asistente');
-      const guardado = fs.readFileSync(path.join(DATOS, 'usuarios.json'), 'utf8');
-      assert.strictEqual(JSON.parse(guardado).length, 3);
-      for (const clave of Object.values(CLAVES)) assert.ok(!guardado.includes(clave), 'usuarios.json no puede tener contrasenas en claro');
+      const guardados = consultarDb('SELECT * FROM usuarios');
+      assert.strictEqual(guardados.length, 3);
+      assert.ok(guardados.every((u) => /^[a-f0-9]{128}$/.test(u.hash) && /^[a-f0-9]{32}$/.test(u.sal)), 'hash y sal de scrypt');
+      const texto = JSON.stringify(guardados);
+      for (const clave of Object.values(CLAVES)) assert.ok(!texto.includes(clave), 'la tabla usuarios no puede tener contrasenas en claro');
     });
 
     await prueba('aislamiento: un usuario no ve, ni usa, ni borra las conversaciones de otro (RF-03)', async () => {
@@ -390,9 +407,10 @@ async function principal() {
       assert.strictEqual(c.mensajes[3].numero, 1);
       assert.strictEqual(c.mensajes[3].tokensSalida, 5);
       assert.ok(!c.mensajes[3].incompleta);
-      // En disco: un archivo por conversacion dentro de la carpeta del usuario
-      const enDisco = JSON.parse(fs.readFileSync(path.join(DATOS, 'conversaciones', 'arturo', `${uno.conversacion}.json`), 'utf8'));
-      assert.strictEqual(enDisco.mensajes.length, 4);
+      // En la base: la conversacion es del usuario y tiene una fila por mensaje, en orden
+      assert.deepStrictEqual(consultarDb('SELECT usuario FROM conversaciones WHERE id = ?', uno.conversacion), [{ usuario: 'arturo' }]);
+      const filas = consultarDb('SELECT orden, rol FROM mensajes WHERE conversacion = ? ORDER BY orden', uno.conversacion);
+      assert.deepStrictEqual(filas.map((f) => `${f.orden}:${f.rol}`), ['0:usuario', '1:asistente', '2:usuario', '3:asistente']);
       // Es la primera de la lista y otra conversacion no se mezcla con esta
       const lista = (await api('/api/conversaciones')).cuerpo.conversaciones;
       assert.strictEqual(lista[0].id, uno.conversacion);
@@ -694,13 +712,8 @@ async function principal() {
       assert.deepStrictEqual((await estado(`?consulta=${ultimaConsulta.n}`)).consultas, []);
     });
 
-    await prueba('cada consulta queda en datos/consultas.jsonl (RF-31)', async () => {
-      const lineas = await esperar(() => {
-        try {
-          const l = fs.readFileSync(path.join(DATOS, 'consultas.jsonl'), 'utf8').trim().split('\n').map((x) => JSON.parse(x));
-          return l.length > 20 && l;
-        } catch { return null; }
-      }, 'el archivo tiene las consultas');
+    await prueba('cada consulta queda en la tabla consultas de la base (RF-31)', async () => {
+      const lineas = await esperar(() => { const l = leerRegistro(); return l.length > 20 && l; }, 'la base tiene las consultas');
       const ok = lineas.filter((l) => l.resultado === 'ok').pop();
       for (const campo of ['fecha', 'usuario', 'conversacion', 'nodo', 'numero', 'tokensEntrada', 'tokensSalida', 'tokensPorSegundo', 'msPrimerToken', 'msTotal', 'intentos', 'resultado']) {
         assert.ok(campo in ok, `falta el campo "${campo}"`);
@@ -714,7 +727,7 @@ async function principal() {
         c = (await api('/api/consumo')).cuerpo;
         const l = leerRegistro();
         return l.length === c.total.consultas && l;
-      }, 'el consumo y el archivo tienen las mismas consultas');
+      }, 'el consumo y la base tienen las mismas consultas');
       const suma = (lista, campo) => lista.reduce((total, l) => total + (l[campo] || 0), 0);
       const cuenta = (lista) => ({
         consultas: lista.length,
@@ -817,38 +830,74 @@ async function principal() {
     });
 
     // Va al final porque reinicia el balanceador (como despues de un corte de luz).
-    await prueba('al reiniciar el balanceador, el consumo se recupera del archivo aunque la ultima linea este danada', async () => {
-      await reposo();
-      let antes;
-      await esperar(async () => {
-        antes = (await api('/api/consumo')).cuerpo;
-        return leerRegistro().length === antes.total.consultas;
-      }, 'todas las consultas estan escritas en el archivo');
+    const reiniciar = async (env) => {
       const cerrado = new Promise((resolver) => balanceador.once('exit', resolver));
-      balanceador.kill();
+      balanceador.kill(); // en Windows es un cierre de golpe, como un corte de luz
       await cerrado;
-      // Una linea cortada a mitad de la escritura, sin salto de linea al final
-      fs.appendFileSync(path.join(DATOS, 'consultas.jsonl'), '{"fecha":"2026-01-01T00:00:00.000Z","usuario":"art');
-      arrancar();
+      arrancar(env);
       await esperar(() => fetch(`${BASE}/api/sesion`).then(() => true, () => false), 'el balanceador arranca de nuevo', 10000);
-      sesionArturo = (await iniciarSesion('arturo')).cookie;
+    };
 
+    await prueba('al cerrar de golpe y reiniciar el balanceador no se pierden consumo, conversaciones ni sesiones', async () => {
+      await reposo();
+      const antes = (await api('/api/consumo')).cuerpo;
+      const conversacionesAntes = (await api('/api/conversaciones')).cuerpo.conversaciones;
+      assert.strictEqual(leerRegistro().length, antes.total.consultas, 'cada consulta se guarda en el momento');
+      await reiniciar();
+
+      // La cookie de antes sigue valiendo: la clave de firma esta en la base.
+      assert.strictEqual((await api('/api/sesion')).estadoHttp, 200);
       const despues = (await api('/api/consumo')).cuerpo;
       assert.deepStrictEqual(despues.total, antes.total);
       assert.deepStrictEqual(despues.usuarios, antes.usuarios);
       assert.deepStrictEqual(despues.nodos, antes.nodos);
       assert.deepStrictEqual(despues.ultimas, antes.ultimas);
-      assert.match(salida, /Aviso: 1 lineas de .*consultas\.jsonl no se pudieron leer/);
+      assert.deepStrictEqual((await api('/api/conversaciones')).cuerpo.conversaciones, conversacionesAntes);
 
-      // La consulta siguiente se registra en una linea propia, no pegada a la danada
       await reposo();
       assert.strictEqual((await chat()).estadoHttp, 200);
       await esperar(async () => (await api('/api/consumo')).cuerpo.total.consultas === antes.total.consultas + 1, 'se cuenta la consulta nueva');
-      const ultima = await esperar(() => {
-        const lineas = fs.readFileSync(path.join(DATOS, 'consultas.jsonl'), 'utf8').trim().split('\n');
-        try { const l = JSON.parse(lineas[lineas.length - 1]); return l.resultado === 'ok' && l; } catch { return null; }
-      }, 'la consulta nueva queda en una linea valida del archivo');
+      const ultima = leerRegistro().pop();
       assert.strictEqual(ultima.usuario, 'arturo');
+      assert.strictEqual(ultima.resultado, 'ok');
+    });
+
+    await prueba('con una base nueva, importa los datos viejos en JSON (usuarios, conversaciones, consultas, nodos y sesiones)', async () => {
+      const viejos = path.join(DATOS, 'json-viejo');
+      const usuarios = consultarDb('SELECT usuario, nombre, sal, hash FROM usuarios');
+      const secreto = consultarDb("SELECT valor FROM ajustes WHERE clave = 'secretoSesion'")[0].valor;
+      fs.mkdirSync(path.join(viejos, 'conversaciones', 'ariel'), { recursive: true });
+      fs.writeFileSync(path.join(viejos, 'usuarios.json'), JSON.stringify(usuarios));
+      fs.writeFileSync(path.join(viejos, 'secreto.key'), secreto + '\n');
+      fs.writeFileSync(path.join(viejos, 'nodos.json'), JSON.stringify({ 'pc-vieja': 7 }));
+      fs.writeFileSync(path.join(viejos, 'conversaciones', 'ariel', '0123456789abcdef.json'), JSON.stringify({
+        id: '0123456789abcdef', titulo: 'Conversacion vieja', creada: '2026-11-01T10:00:00.000Z', actualizada: '2026-11-01T10:01:00.000Z',
+        mensajes: [
+          { rol: 'usuario', texto: 'pregunta vieja', fecha: '2026-11-01T10:00:00.000Z' },
+          { rol: 'asistente', texto: 'respuesta vieja', fecha: '2026-11-01T10:01:00.000Z', incompleta: true, motivo: 'cortada' },
+        ],
+      }));
+      fs.writeFileSync(path.join(viejos, 'consultas.jsonl'), [
+        { fecha: '2026-11-01T10:01:00.000Z', usuario: 'ariel', conversacion: '0123456789abcdef', nodo: 'pc-vieja', numero: 7, gpu: 'GPU vieja', tokensEntrada: 10, tokensSalida: 20, tokensPorSegundo: 40, msPrimerToken: 300, msTotal: 900, intentos: 1, resultado: 'ok' },
+        { fecha: '2026-11-01T10:02:00.000Z', usuario: 'ariel', conversacion: '0123456789abcdef', nodo: null, numero: null, gpu: null, tokensEntrada: null, tokensSalida: null, tokensPorSegundo: null, msPrimerToken: null, msTotal: 5, intentos: 0, resultado: 'sin_nodos' },
+      ].map((l) => JSON.stringify(l)).join('\n') + '\n{"fecha":"2026-11-01T10:03:00.000Z","usu');
+
+      await reiniciar({ ALAN_DB: path.join(DATOS, 'importada.db'), ALAN_DATOS_JSON: viejos });
+      assert.match(salida, /Se importaron los datos viejos .*3 usuarios, 1 conversaciones \(2 mensajes\), 2 consultas, 1 numeros de nodo; 1 registros danados/);
+      assert.strictEqual((await api('/api/sesion', { cookie: sesionAriel })).estadoHttp, 200, 'la sesion abierta sigue valiendo');
+      const lista = (await api('/api/conversaciones', { cookie: sesionAriel })).cuerpo.conversaciones;
+      assert.deepStrictEqual(lista.map((c) => [c.titulo, c.mensajes]), [['Conversacion vieja', 2]]);
+      const vieja = (await api('/api/conversaciones/0123456789abcdef', { cookie: sesionAriel })).cuerpo;
+      assert.strictEqual(vieja.mensajes[1].incompleta, true);
+      assert.strictEqual(vieja.mensajes[1].motivo, 'cortada');
+      const consumo = (await api('/api/consumo')).cuerpo;
+      assert.deepStrictEqual([consumo.total.consultas, consumo.total.correctas, consumo.total.tokensSalida], [2, 1, 20]);
+      assert.deepStrictEqual(consumo.nodos.map((n) => [n.nodo, n.numero, n.gpu]), [['pc-vieja', 7, 'GPU vieja']]);
+      assert.strictEqual((await iniciarSesion('guillermo')).estadoHttp, 200, 'las contrasenas se importan con su hash');
+
+      // No importa dos veces: al arrancar de nuevo con la misma base no repite nada.
+      await reiniciar({ ALAN_DB: path.join(DATOS, 'importada.db'), ALAN_DATOS_JSON: viejos });
+      assert.strictEqual((await api('/api/consumo')).cuerpo.total.consultas, 2);
     });
   } finally {
     for (const n of simulados) await n.cerrar().catch(() => {});

@@ -2,28 +2,26 @@
 /*
  * Usuarios y sesiones (RF-01, RF-04, RNF-07, RNF-08). Solo modulos nativos.
  *
- *   Contrasenas: crypto.scrypt con una sal propia por usuario. Nunca se guarda la contrasena.
+ *   Contrasenas: crypto.scrypt con una sal propia por usuario, en la tabla "usuarios".
+ *                Nunca se guarda la contrasena.
  *   Sesion:      cookie firmada con HMAC-SHA256. El balanceador no guarda sesiones: la cookie
  *                lleva el usuario y el vencimiento, y la firma impide alterarla. La clave de
- *                firma se genera sola la primera vez y queda en datos/secreto.key.
+ *                firma se genera sola la primera vez y queda en la tabla "ajustes".
  */
 
 const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
 const cfg = require('./config');
-const almacen = require('./almacen');
+const { sql } = require('./db');
 
-const RUTA_USUARIOS = path.join(cfg.dirDatos, 'usuarios.json');
-const RUTA_SECRETO = path.join(cfg.dirDatos, 'secreto.key');
 const COOKIE = 'alan_sesion';
 const USUARIO_VALIDO = /^[a-z0-9_-]{1,32}$/;
 
-let usuarios = null;
+let usuarios = null; // copia en memoria de la tabla (son pocos y se leen en cada pedido)
 let secreto = null;
 
 function cargarUsuarios() {
-  usuarios = almacen.leerJson(RUTA_USUARIOS, []);
+  usuarios = sql('SELECT usuario, nombre, sal, hash FROM usuarios ORDER BY creado, usuario').all()
+    .map((u) => ({ usuario: u.usuario, nombre: u.nombre, sal: u.sal, hash: u.hash }));
   return usuarios;
 }
 
@@ -45,9 +43,20 @@ async function crearRegistroUsuario({ usuario, nombre, clave }) {
   return { usuario, nombre, sal, hash: (await derivar(clave, sal)).toString('hex') };
 }
 
-function guardarUsuarios(lista) {
-  almacen.escribirJson(RUTA_USUARIOS, lista);
-  usuarios = lista;
+// Agrega un usuario ya con su hash (de crearRegistroUsuario). Si ya existia no lo cambia.
+// Devuelve true si lo agrego.
+function agregarUsuario(registro) {
+  const cambio = sql('INSERT OR IGNORE INTO usuarios (usuario, nombre, sal, hash, creado) VALUES (?, ?, ?, ?, ?)')
+    .run(registro.usuario, registro.nombre, registro.sal, registro.hash, new Date().toISOString());
+  cargarUsuarios();
+  return cambio.changes > 0;
+}
+
+// Borra todos los usuarios con sus conversaciones (ON DELETE CASCADE). El registro de
+// consultas se conserva. Solo lo usa la semilla con --reiniciar.
+function borrarUsuarios() {
+  sql('DELETE FROM usuarios').run();
+  cargarUsuarios();
 }
 
 // Devuelve el usuario si la contrasena coincide, o null. Tarda lo mismo exista o no el
@@ -63,17 +72,9 @@ async function verificarClave(nombreUsuario, clave) {
 
 function claveDeFirma() {
   if (secreto) return secreto;
-  try {
-    secreto = fs.readFileSync(RUTA_SECRETO, 'utf8').trim();
-  } catch (e) {
-    if (e.code !== 'ENOENT') throw e;
-  }
-  if (!secreto || secreto.length < 32) {
-    secreto = crypto.randomBytes(32).toString('hex');
-    fs.mkdirSync(cfg.dirDatos, { recursive: true });
-    fs.writeFileSync(RUTA_SECRETO, secreto + '\n');
-  }
-  return secreto;
+  // La primera vez se crea; si ya estaba, se conserva (las sesiones abiertas siguen valiendo).
+  sql("INSERT OR IGNORE INTO ajustes (clave, valor) VALUES ('secretoSesion', ?)").run(crypto.randomBytes(32).toString('hex'));
+  return (secreto = sql("SELECT valor FROM ajustes WHERE clave = 'secretoSesion'").get().valor);
 }
 
 function firmar(texto) {
@@ -110,6 +111,6 @@ function sesionDe(req) {
 }
 
 module.exports = {
-  listarUsuarios, cargarUsuarios, guardarUsuarios, crearRegistroUsuario, verificarClave,
+  listarUsuarios, cargarUsuarios, agregarUsuario, borrarUsuarios, crearRegistroUsuario, verificarClave,
   cookieDeSesion, cookieDeCierre, sesionDe,
 };

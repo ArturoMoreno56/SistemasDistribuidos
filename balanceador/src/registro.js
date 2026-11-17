@@ -7,14 +7,13 @@
  * otra version de llama.cpp u otro contexto se rechazan y quedan en una lista
  * aparte, solo para poder mostrarlos.
  *
- * Lo unico que se guarda en disco es el numero de cada nodo (datos/nodos.json), para que
+ * Lo unico que se guarda es el numero de cada nodo (tabla "nodos" de la base), para que
  * "Nodo 1" sea siempre el mismo equipo en la web aunque se reinicie el balanceador. No es
  * una lista de nodos: un equipo que no late no existe para el balanceador.
  */
 
-const path = require('path');
 const cfg = require('./config');
-const almacen = require('./almacen');
+const { sql } = require('./db');
 const { log } = require('./log');
 
 const nodos = new Map();      // id -> { id, numero, info, primerLatido, ultimoLatido, penalizadoHasta, fallos, ultimoError, atendidas }
@@ -24,8 +23,7 @@ const eventos = [];           // altas, bajas y cambios de estado, el mas nuevo 
 const MAX_EVENTOS = 100;
 let secuenciaEventos = 0;
 
-const RUTA_NUMEROS = path.join(cfg.dirDatos, 'nodos.json');
-let numeros = null;           // id -> numero
+let numeros = null;           // id -> numero (copia en memoria de la tabla "nodos")
 
 const ESTADOS = ['cargando', 'listo', 'sin_respuesta', 'caido'];
 
@@ -33,10 +31,12 @@ function alCambiar(fn) { oyentes.push(fn); }
 function avisar() { for (const fn of oyentes) fn(); }
 
 function numeroDe(id) {
-  if (!numeros) numeros = almacen.leerJson(RUTA_NUMEROS, {});
+  if (!numeros) numeros = Object.fromEntries(sql('SELECT id, numero FROM nodos').all().map((f) => [f.id, f.numero]));
   if (!numeros[id]) {
     numeros[id] = Math.max(0, ...Object.values(numeros)) + 1;
-    try { almacen.escribirJson(RUTA_NUMEROS, numeros); } catch (e) { log(`ERROR: no se pudo guardar ${RUTA_NUMEROS}: ${e.message}`); }
+    try {
+      sql('INSERT OR IGNORE INTO nodos (id, numero) VALUES (?, ?)').run(id, numeros[id]);
+    } catch (e) { log(`ERROR: no se pudo guardar el numero del nodo "${id}": ${e.message}`); }
   }
   return numeros[id];
 }

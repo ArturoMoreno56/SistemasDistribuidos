@@ -1,14 +1,14 @@
 {
   "name": "alan-balanceador",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Balanceador del cluster Alan. Sin dependencias.",
+  "description": "Balanceador del cluster Alan. Sin dependencias (SQLite nativo de Node).",
   "main": "servidor.js",
   "scripts": {
-    "start": "node servidor.js",
+    "start": "node --disable-warning=ExperimentalWarning servidor.js",
     "test": "node pruebas/probar-balanceador.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.13"
   }
 }

@@ -6,14 +6,13 @@
  * A mano:
  *   node scripts/semilla.js               agrega los usuarios que falten (no toca a los que ya estan)
  *   node scripts/semilla.js --reiniciar   BORRA usuarios y conversaciones y los crea de nuevo
+ *                                         (el registro de consultas se conserva)
  *
  * Para cambiar nombres o contrasenas: editar USUARIOS y ejecutar con --reiniciar.
  * Las contrasenas se guardan con hash (scrypt); este archivo es el unico lugar donde
  * figuran en claro, y son solo para la demo.
  */
 
-const fs = require('fs');
-const path = require('path');
 const cfg = require('../src/config');
 const auth = require('../src/auth');
 const conversaciones = require('../src/conversaciones');
@@ -95,21 +94,14 @@ function crearEjemplos(usuario) {
 
 // Devuelve los usuarios creados en esta ejecucion.
 async function sembrar({ reiniciar = false } = {}) {
-  if (reiniciar) {
-    fs.rmSync(path.join(cfg.dirDatos, 'conversaciones'), { recursive: true, force: true });
-    fs.rmSync(path.join(cfg.dirDatos, 'usuarios.json'), { force: true });
-    auth.cargarUsuarios();
-  }
-  const lista = [...auth.listarUsuarios()];
+  if (reiniciar) auth.borrarUsuarios();
   const creados = [];
   for (const u of USUARIOS) {
-    if (lista.some((x) => x.usuario === u.usuario)) continue;
-    lista.push(await auth.crearRegistroUsuario(u));
-    creados.push(u);
-  }
-  if (creados.length > 0) {
-    auth.guardarUsuarios(lista);
-    for (const u of creados) crearEjemplos(u.usuario);
+    if (auth.listarUsuarios().some((x) => x.usuario === u.usuario)) continue;
+    if (auth.agregarUsuario(await auth.crearRegistroUsuario(u))) {
+      crearEjemplos(u.usuario);
+      creados.push(u);
+    }
   }
   return creados;
 }
@@ -122,7 +114,7 @@ if (require.main === module) {
       console.log('Los usuarios de prueba ya existian. No se cambio nada. (Con --reiniciar se borran y se crean de nuevo.)');
       return;
     }
-    console.log(`Usuarios creados en ${cfg.dirDatos}:`);
+    console.log(`Usuarios creados en ${cfg.rutaDb}:`);
     for (const u of creados) console.log(`  usuario: ${u.usuario.padEnd(10)} contrasena: ${u.clave}`);
   }).catch((e) => { console.error(`No se pudo crear los usuarios: ${e.message}`); process.exit(1); });
 }

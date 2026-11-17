@@ -1,94 +1,73 @@
 'use strict';
 /*
- * Registro de consultas (RF-31 a RF-34): una linea por consulta en datos/consultas.jsonl.
+ * Registro de consultas (RF-31 a RF-34): una fila por consulta en la tabla "consultas".
  * Es la base del modulo de consumo y de las mediciones. No guarda el texto de los mensajes.
  *
- * Al arrancar se lee el archivo completo, asi el consumo por usuario y por nodo no se
- * pierde cuando se reinicia el balanceador.
+ * El consumo (tokens por usuario y por nodo) se calcula con SQL sobre la tabla, asi no hace
+ * falta cargar todo el registro en memoria. Lo unico en memoria son las ultimas consultas
+ * de esta ejecucion, para el monitoreo en vivo.
  */
 
-const fs = require('fs');
-const path = require('path');
-const cfg = require('./config');
-const almacen = require('./almacen');
+const { sql, entero, real, texto } = require('./db');
 const { log } = require('./log');
 
-const RUTA = path.join(cfg.dirDatos, 'consultas.jsonl');
 const MAX_RECIENTES = 100;
 const MAX_ULTIMAS = 50;
-const todas = [];     // todas las consultas del archivo, de la mas vieja a la mas nueva
-const fechas = [];    // fecha de cada una en milisegundos, en el mismo orden
 const recientes = []; // las ultimas de esta ejecucion, la mas nueva primero (para el monitoreo)
-let secuencia = 0;     // numero de orden desde que arranco el balanceador (no va al archivo)
+let secuencia = 0;     // numero de orden desde que arranco el balanceador (no va a la base)
 
-function cargar() {
-  let texto;
-  try {
-    texto = fs.readFileSync(RUTA, 'utf8');
-  } catch (e) {
-    if (e.code !== 'ENOENT') log(`ERROR: no se pudo leer ${RUTA}: ${e.message}`);
-    return;
-  }
-  let danadas = 0;
-  for (const linea of texto.split('\n')) {
-    if (!linea.trim()) continue;
-    // Una linea danada (por ejemplo, un corte de luz a mitad de la escritura) no tapa a las demas.
-    try {
-      const consulta = JSON.parse(linea);
-      const ms = consulta && typeof consulta === 'object' ? Date.parse(consulta.fecha) : NaN;
-      if (Number.isFinite(ms)) { todas.push(consulta); fechas.push(ms); } else danadas++;
-    } catch { danadas++; }
-  }
-  if (danadas > 0) log(`Aviso: ${danadas} lineas de ${RUTA} no se pudieron leer y se ignoran.`);
-  // Si la ultima linea quedo cortada (sin salto final), se cierra: asi la proxima consulta
-  // empieza en una linea propia y no se pierde pegada a la danada.
-  if (texto && !texto.endsWith('\n')) {
-    try { fs.appendFileSync(RUTA, '\n'); } catch (e) { log(`ERROR: no se pudo escribir en ${RUTA}: ${e.message}`); }
-  }
+// Columnas de la tabla, en el orden de los campos que devuelve la API.
+const COLUMNAS = ['fecha', 'usuario', 'conversacion', 'nodo', 'numero', 'gpu', 'tokensEntrada', 'tokensSalida',
+  'tokensPorSegundo', 'msPrimerToken', 'msTotal', 'intentos', 'motivoFin', 'peso', 'resultado'];
+const TIPO = {
+  numero: entero, tokensEntrada: entero, tokensSalida: entero, tokensPorSegundo: real,
+  msPrimerToken: entero, msTotal: entero, intentos: entero, peso: entero,
+};
+const LISTA = COLUMNAS.join(', ');
+
+// Guarda una consulta en la base. Tambien la usa la importacion de los datos viejos.
+function insertar(linea) {
+  const valores = COLUMNAS.map((c) => (TIPO[c] || texto)(linea[c]));
+  sql(`INSERT INTO consultas (fechaMs, ${LISTA}) VALUES (?, ${COLUMNAS.map(() => '?').join(', ')})`)
+    .run(Date.parse(linea.fecha), ...valores);
 }
-cargar();
 
 function registrar(datos) {
   const ahora = new Date();
   const linea = { fecha: ahora.toISOString(), ...datos };
-  todas.push(linea);
-  fechas.push(ahora.getTime());
   recientes.unshift({ n: ++secuencia, ...linea });
   if (recientes.length > MAX_RECIENTES) recientes.length = MAX_RECIENTES;
-  almacen.agregarLinea(RUTA, linea);
+  // Si la base falla, la consulta ya se respondio: no se corta nada, queda en el log.
+  try { insertar(linea); } catch (e) { log(`ERROR: no se pudo guardar la consulta en la base: ${e.message}`); }
   return linea;
 }
 
 // Consultas posteriores al numero "desde" (0 = todas las que se conservan).
 function listarRecientes(desde = 0) { return desde > 0 ? recientes.filter((c) => c.n > desde) : recientes; }
 
-const sumar = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
-
-function contadorVacio() { return { consultas: 0, correctas: 0, tokensEntrada: 0, tokensSalida: 0 }; }
-
-function contar(contador, c) {
-  contador.consultas++;
-  if (c.resultado === 'ok') contador.correctas++;
-  contador.tokensEntrada += sumar(c.tokensEntrada);
-  contador.tokensSalida += sumar(c.tokensSalida);
-}
-
+// Conteos que se repiten en cada agrupacion
+const CONTEO = `COUNT(*) AS consultas,
+  COALESCE(SUM(resultado = 'ok'), 0) AS correctas,
+  COALESCE(SUM(tokensEntrada), 0) AS tokensEntrada,
+  COALESCE(SUM(tokensSalida), 0) AS tokensSalida`;
 // Promedios de velocidad y de primer token: solo cuentan las consultas que terminaron bien.
-function medir(contador, c) {
-  if (c.resultado !== 'ok') return;
-  if (typeof c.tokensPorSegundo === 'number') { contador.sumaVelocidad += c.tokensPorSegundo; contador.conVelocidad++; }
-  if (typeof c.msPrimerToken === 'number') { contador.sumaPrimerToken += c.msPrimerToken; contador.conPrimerToken++; }
-}
+const PROMEDIOS = `AVG(CASE WHEN resultado = 'ok' THEN tokensPorSegundo END) AS velocidad,
+  AVG(CASE WHEN resultado = 'ok' THEN msPrimerToken END) AS primerToken`;
 
-function conPromedios({ sumaVelocidad, conVelocidad, sumaPrimerToken, conPrimerToken, ...resto }) {
-  return {
-    ...resto,
-    tokensPorSegundoPromedio: conVelocidad > 0 ? Math.round((sumaVelocidad / conVelocidad) * 10) / 10 : null,
-    msPrimerTokenPromedio: conPrimerToken > 0 ? Math.round(sumaPrimerToken / conPrimerToken) : null,
-  };
-}
+const SIN_CONSULTAS = { consultas: 0, correctas: 0, tokensEntrada: 0, tokensSalida: 0 };
+const cuenta = (f) => ({ consultas: f.consultas, correctas: f.correctas, tokensEntrada: f.tokensEntrada, tokensSalida: f.tokensSalida });
+const promedios = (f) => ({
+  tokensPorSegundoPromedio: f.velocidad === null ? null : Math.round(f.velocidad * 10) / 10,
+  msPrimerTokenPromedio: f.primerToken === null ? null : Math.round(f.primerToken),
+});
+const porNumero = (a, b) => (a.numero || Infinity) - (b.numero || Infinity);
 
-const conMedidas = () => ({ ...contadorVacio(), sumaVelocidad: 0, conVelocidad: 0, sumaPrimerToken: 0, conPrimerToken: 0 });
+// Fila de la tabla -> consulta como la devuelve la API (sin id ni fechaMs)
+function consultaDesde(fila) {
+  const c = {};
+  for (const col of COLUMNAS) c[col] = fila[col];
+  return c;
+}
 
 /*
  * Consumo desde "desdeMs" (0 = todo el registro): tokens por usuario y por nodo, que nodos
@@ -96,44 +75,39 @@ const conMedidas = () => ({ ...contadorVacio(), sumaVelocidad: 0, conVelocidad: 
  * "registrados" es la lista de usuarios ({ usuario, nombre }): aparecen aunque no hayan consultado.
  */
 function resumir(desdeMs = 0, registrados = []) {
-  const total = conMedidas();
+  const total = sql(`SELECT ${CONTEO}, ${PROMEDIOS} FROM consultas WHERE fechaMs >= ?`).get(desdeMs);
+
+  // Por usuario: primero los registrados; despues los que ya no existen, el mas reciente primero.
   const usuarios = new Map();
-  const nodos = new Map();
-  for (const u of registrados) usuarios.set(u.usuario, { usuario: u.usuario, nombre: u.nombre, ...contadorVacio(), nodos: new Map() });
-
-  const ultimas = [];
-  for (let i = todas.length - 1; i >= 0; i--) { // de la mas nueva a la mas vieja
-    if (fechas[i] < desdeMs) continue;
-    const c = todas[i];
-    if (ultimas.length < MAX_ULTIMAS) ultimas.push(c);
-    contar(total, c);
-    medir(total, c);
-
-    let usuario = usuarios.get(c.usuario);
-    if (!usuario) usuarios.set(c.usuario, usuario = { usuario: c.usuario, nombre: c.usuario, ...contadorVacio(), nodos: new Map() });
-    contar(usuario, c);
-
-    if (!c.nodo) continue; // no llego a ningun nodo (sin nodos, cola llena)
-    let nodo = nodos.get(c.nodo);
-    if (!nodo) nodos.set(c.nodo, nodo = { nodo: c.nodo, numero: c.numero || null, gpu: null, ...conMedidas() });
-    if (!nodo.gpu && c.gpu) nodo.gpu = c.gpu;
-    contar(nodo, c);
-    medir(nodo, c);
-
-    let deEsteNodo = usuario.nodos.get(c.nodo);
-    if (!deEsteNodo) usuario.nodos.set(c.nodo, deEsteNodo = { nodo: c.nodo, numero: c.numero || null, ...contadorVacio() });
-    contar(deEsteNodo, c);
+  for (const u of registrados) usuarios.set(u.usuario, { usuario: u.usuario, nombre: u.nombre, ...SIN_CONSULTAS, nodos: [] });
+  for (const f of sql(`SELECT usuario, ${CONTEO} FROM consultas WHERE fechaMs >= ? GROUP BY usuario ORDER BY MAX(id) DESC`).all(desdeMs)) {
+    const u = usuarios.get(f.usuario);
+    if (u) Object.assign(u, cuenta(f));
+    else usuarios.set(f.usuario, { usuario: f.usuario, nombre: f.usuario, ...cuenta(f), nodos: [] });
   }
+  for (const f of sql(`SELECT usuario, nodo, MAX(numero) AS numero, ${CONTEO} FROM consultas
+      WHERE fechaMs >= ? AND nodo IS NOT NULL GROUP BY usuario, nodo`).all(desdeMs)) {
+    usuarios.get(f.usuario).nodos.push({ nodo: f.nodo, numero: f.numero || null, ...cuenta(f) });
+  }
+  for (const u of usuarios.values()) u.nodos.sort(porNumero);
 
-  const porNumero = (a, b) => (a.numero || Infinity) - (b.numero || Infinity);
+  // Por nodo (las consultas que no llegaron a ningun nodo no suman), con la GPU mas reciente
+  const nodos = sql(`SELECT nodo, MAX(numero) AS numero,
+      (SELECT gpu FROM consultas g WHERE g.nodo = c.nodo AND g.gpu IS NOT NULL AND g.fechaMs >= ? ORDER BY g.id DESC LIMIT 1) AS gpu,
+      ${CONTEO}, ${PROMEDIOS}
+    FROM consultas c WHERE fechaMs >= ? AND nodo IS NOT NULL GROUP BY nodo`).all(desdeMs, desdeMs)
+    .map((f) => ({ nodo: f.nodo, numero: f.numero || null, gpu: f.gpu, ...cuenta(f), ...promedios(f) }))
+    .sort(porNumero);
+
+  const primera = sql('SELECT fecha FROM consultas ORDER BY id LIMIT 1').get();
   return {
     desde: desdeMs,
-    primerRegistro: todas.length > 0 ? todas[0].fecha : null,
-    total: conPromedios(total),
-    usuarios: [...usuarios.values()].map((u) => ({ ...u, nodos: [...u.nodos.values()].sort(porNumero) })),
-    nodos: [...nodos.values()].sort(porNumero).map(conPromedios),
-    ultimas,
+    primerRegistro: primera ? primera.fecha : null,
+    total: { ...cuenta(total), ...promedios(total) },
+    usuarios: [...usuarios.values()],
+    nodos,
+    ultimas: sql(`SELECT ${LISTA} FROM consultas WHERE fechaMs >= ? ORDER BY id DESC LIMIT ${MAX_ULTIMAS}`).all(desdeMs).map(consultaDesde),
   };
 }
 
-module.exports = { registrar, listarRecientes, resumir };
+module.exports = { registrar, insertar, listarRecientes, resumir, COLUMNAS };

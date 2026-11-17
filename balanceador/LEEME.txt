@@ -2,7 +2,8 @@ BALANCEADOR - Cluster Alan
 ==========================
 
 Corre en el equipo coordinador (la PC de Arturo, direccion en cluster.json).
-Sin dependencias: no hace falta "npm install", solo Node.js 18 o superior.
+Sin dependencias: no hace falta "npm install", solo Node.js 22.13 o superior
+(trae SQLite incluido, modulo node:sqlite).
 
 USAR
   Iniciar:  doble clic en  balanceador\iniciar-balanceador.bat
@@ -17,7 +18,10 @@ USUARIOS DE PRUEBA
   La primera vez que arranca, el balanceador crea tres usuarios con
   conversaciones de ejemplo (scripts/semilla.js):
     arturo / arturo123      ariel / ariel123      guillermo / guillermo123
-  Para empezar de cero: apagar el balanceador y borrar la carpeta datos\.
+  Para empezar de cero: apagar el balanceador y borrar el archivo de la base
+  (alan.db con sus alan.db-wal y alan.db-shm), o bien
+  "node scripts/semilla.js --reiniciar" (borra usuarios y conversaciones,
+  conserva el registro de consultas).
 
 PAGINAS (todas piden sesion, salvo el login)
   /login.html     iniciar sesion
@@ -56,20 +60,32 @@ QUE HACE
   - El chat no dice que nodo respondio (transparencia). Eso se ve en
     /nodos.html y /consumo.html.
 
-DATOS (carpeta datos\, no se sube al repositorio)
-  usuarios.json                       usuarios con el hash de su contrasena
-  conversaciones\<usuario>\<id>.json  mensajes de cada conversacion
-  consultas.jsonl                     una linea por consulta: usuario, nodo,
-                                      tokens, tiempos y resultado (sin el texto)
-  nodos.json                          numero de cada nodo ("Nodo 1", "Nodo 2")
-  secreto.key                         clave con la que se firman las sesiones
+DATOS (base SQLite, solo en el equipo del balanceador)
+  Ruta: ALAN_DB en balanceador\.env (no se sube al repositorio; modelo en
+  .env.ejemplo). Sin .env: balanceador\datos\alan.db. Al arrancar, la consola
+  muestra que base usa. Esquema y migraciones en src/db.js.
+  Tablas:
+    usuarios        usuario, nombre y hash scrypt de la contrasena
+    conversaciones  una por conversacion, de un usuario
+    mensajes        una fila por mensaje, en orden
+    consultas       una fila por consulta: usuario, nodo, tokens, tiempos y
+                    resultado (sin el texto)
+    nodos           numero de cada nodo ("Nodo 1", "Nodo 2")
+    ajustes         clave con la que se firman las sesiones
+  Copia de respaldo: cerrar el balanceador y copiar alan.db (con el .db-wal si
+  esta). Para mirarla: cualquier visor de SQLite (por ejemplo DB Browser for
+  SQLite), con el balanceador cerrado o en modo solo lectura.
+
+  Datos de la version anterior (JSON en datos\): si la base esta vacia, el
+  balanceador los importa solo al arrancar (scripts/migrar-json.js). Los
+  archivos viejos no se borran; una vez importados se pueden eliminar.
 
 PROBAR SIN GPU
   cd balanceador
   node pruebas/probar-balanceador.js
-  Levanta un balanceador aparte (puerto 3999, datos en una carpeta temporal)
-  con nodos simulados y corre 33 pruebas. No toca al balanceador ni a los
-  nodos reales. Correrlas despues de cada cambio.
+  Levanta un balanceador aparte (puerto 3999, base en una carpeta temporal)
+  con nodos simulados y corre 34 pruebas. No toca al balanceador, ni a la base
+  del .env, ni a los nodos reales. Correrlas despues de cada cambio.
 
   Para ensayar con mas nodos de los que hay, sumar nodos simulados al
   balanceador real (cada uno en otra ventana):
@@ -85,11 +101,13 @@ CARPETAS
   src/alan.js               arma el pedido con la personalidad de Alan
   src/consultas.js          registro de consultas y resumen de consumo
   src/metricas.js           muestras en el tiempo para los graficos
-  src/almacen.js            lectura y escritura atomica de archivos
-  src/config.js             lee cluster.json y config/balanceador.json
+  src/db.js                 base SQLite: abre, esquema y migraciones
+  src/config.js             lee cluster.json, config/balanceador.json y .env
   config/balanceador.json   tiempos de espera, tamano de la cola (explicados en src/config.js)
   config/alan.json          personalidad de Alan
   scripts/semilla.js        usuarios y conversaciones de ejemplo
+  scripts/migrar-json.js    importa los datos de la version anterior (JSON)
+  .env.ejemplo              modelo del .env (ruta de la base)
   publico/                  paginas, estilos.css (colores y medidas en variables) y js/
   pruebas/                  nodo simulado y pruebas automaticas
 

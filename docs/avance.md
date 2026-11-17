@@ -2,6 +2,20 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 16/11/2026 (noche) - Base de datos SQLite en el balanceador
+
+Los datos del balanceador pasaron de archivos JSON (`balanceador/datos/`) a una base **SQLite** con el modulo nativo `node:sqlite` (sigue sin dependencias). Solo en la PC del balanceador; los nodos no cambian.
+
+- **Ruta:** `ALAN_DB` en `balanceador/.env` (fuera de git; modelo en `.env.ejemplo`). En la PC de Arturo: `C:\Users\Arturo\Desktop\alan-datos\alan.db`.
+- **Tablas:** `usuarios`, `conversaciones`, `mensajes` (una fila por mensaje), `consultas`, `nodos` (numero fijo), `ajustes` (clave de firma de sesiones). Esquema y migraciones en `src/db.js` (`PRAGMA user_version`).
+- **Consumo:** se calcula con SQL; ya no se carga todo el registro en memoria al arrancar.
+- **Importacion:** `scripts/migrar-json.js` pasa los JSON viejos a la base. Lo hace solo el balanceador si la base no tiene usuarios. Se corrio con los datos reales: 3 usuarios, 8 conversaciones (50 mensajes), 18 consultas, 2 numeros de nodo. Los JSON viejos siguen en `balanceador/datos/` y se pueden borrar.
+- **Requisito:** el balanceador necesita Node 22.13+. `iniciar-balanceador.bat` oculta el aviso de "experimental" de `node:sqlite`.
+- **Se quito:** `src/almacen.js` (escritura atomica de archivos), ya sin uso.
+- **Pruebas:** 34 de 34. Se cambio la del archivo `consultas.jsonl` con la ultima linea danada por un cierre de golpe y reinicio: no se pierden ni el consumo, ni las conversaciones, ni las sesiones abiertas. Se agrego una de importacion de JSON viejos. Tambien se arranco el balanceador con el `.env` real en otro puerto: login y conversaciones importadas, bien.
+
+**Metricas de AMD (pc-ariel, RX 9060 XT), sin revisar en la PC real todavia:** temperatura y potencia van vacias a proposito (Windows no las expone de forma estandar y AMD no trae una herramienta como `nvidia-smi`). Uso y memoria de video salen de los contadores de Windows y nunca se probaron en una AMD. Si tambien esos graficos quedan vacios, revisar en esa PC: version del agente (>= 1.1.0), el log del agente (lineas "Metricas de la GPU:") y la salida de `metricas-gpu.ps1` ejecutado a mano.
+
 ## 16/11/2026 - Pruebas pendientes: revision de la web y nodo 1 real con todo el sistema
 
 Se retomaron las pruebas que habian quedado cortadas el 15/11: la revision de la interfaz y las pruebas con el nodo 1 real corriendo el agente nuevo detras del balanceador completo. Los nodos 2 y 3 no se pudieron probar: `pc-ariel` y `desktop-3s27g94` estaban apagados.

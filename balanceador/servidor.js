@@ -35,9 +35,11 @@ const consultas = require('./src/consultas');
 const alan = require('./src/alan');
 const { atender } = require('./src/inferencia');
 const { sembrar } = require('./scripts/semilla');
+const migracion = require('./scripts/migrar-json');
+const db = require('./src/db');
 const { log } = require('./src/log');
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const inicio = Date.now();
 
 // ---------- Utilidades HTTP ----------
@@ -465,16 +467,23 @@ servidor.on('error', (e) => {
 function apagar() {
   log('Apagando balanceador...');
   servidor.close();
-  setTimeout(() => process.exit(0), 300);
+  setTimeout(() => { db.cerrar(); process.exit(0); }, 300);
 }
 process.on('SIGINT', apagar);
 process.on('SIGTERM', apagar);
 
 async function iniciar() {
+  log(`Base de datos: ${cfg.rutaDb}`);
+  // Base nueva y datos de la version anterior (JSON en datos/): se importan.
+  if (auth.listarUsuarios().length === 0 && migracion.hayDatosViejos()) {
+    const c = migracion.migrar();
+    auth.cargarUsuarios();
+    log(`Se importaron los datos viejos de ${cfg.dirDatosJson}: ${migracion.describir(c)}`);
+  }
   // La primera vez no hay usuarios: se crean los de prueba con sus conversaciones (RF-02).
   if (auth.listarUsuarios().length === 0) {
     const creados = await sembrar();
-    log(`Primera vez: se crearon ${creados.length} usuarios de prueba en ${cfg.dirDatos}`);
+    log(`Primera vez: se crearon ${creados.length} usuarios de prueba en ${cfg.rutaDb}`);
     for (const u of creados) log(`  usuario: ${u.usuario.padEnd(10)} contrasena: ${u.clave}`);
   }
   servidor.listen(cfg.puerto, '0.0.0.0', () => {

@@ -18,3 +18,8 @@ balanceador/datos/
 
 # Claves de API para la comparacion con la nube
 .env
+
+# Base SQLite del balanceador (la ruta real va en balanceador/.env)
+*.db
+*.db-wal
+*.db-shm
