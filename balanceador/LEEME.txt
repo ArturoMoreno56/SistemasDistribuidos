@@ -165,7 +165,10 @@ NODOS FLEXIBLES (UN NODO, DOS MODELOS, SEGUN LA DEMANDA)
     - Si el que cambia es el ultimo de su modelo, primero termina lo que tiene en curso, y solo
       cambia libre o despues de minimoEnModeloMs con ese modelo. Si no es el ultimo, cambia ya
       y lo que estaba respondiendo sigue en otro nodo, sin repetir.
-    - Sin pedidos del modelo cargado por volverAlBaseTrasMs (5 min): vuelve al de siempre.
+    - Un flexible libre cuyo modelo nadie pidio en cederTrasMs (60 s) pasa a otro modelo que
+      tiene ocupada al menos la mitad de sus slots (ocupacionParaSumar, 0.5), sin esperar cola.
+    - Sin pedidos del modelo cargado por volverAlBaseTrasMs (5 min): vuelve al de siempre (salvo
+      que sin el los demas nodos de ese modelo queden con la mitad o mas de sus slots ocupados).
   Mientras cambia no recibe consultas. En Nodos se ve "Cambiando a ..." y los eventos
   "Cambio de modelo"; el chat dice "Se prepara al pedirlo" y avisa la espera.
 
@@ -226,7 +229,7 @@ PROBAR SIN GPU
   cd balanceador
   node pruebas/probar-balanceador.js
   Levanta un balanceador aparte (puerto 3999, base en una carpeta temporal)
-  con nodos simulados y corre 45 pruebas. No toca al balanceador, ni a la base
+  con nodos simulados y corre 46 pruebas. No toca al balanceador, ni a la base
   del .env, ni a los nodos reales. Correrlas despues de cada cambio.
 
   Para ensayar con mas nodos de los que hay, sumar nodos simulados al

@@ -53,6 +53,8 @@ const CONFIG_PRUEBA = {
   minimoEnModeloMs: 1500,
   volverAlBaseTrasMs: 2500,
   escalarTrasMs: 1000,
+  cederTrasMs: 1000,
+  ocupacionParaSumar: 0.5,
   maxCambioModeloMs: 5000,
 };
 
@@ -783,6 +785,39 @@ async function principal() {
       } finally {
         await F.cerrar();
         await esperar(async () => !(await estado()).nodos.some((x) => x.id === 'simF'), 'simF sale de la lista', 15000);
+      }
+    });
+
+    await prueba('nodo flexible: libre y con un modelo que nadie pide, pasa al modelo que tiene los slots ocupados', async () => {
+      await reposo();
+      const cluster = require(require('path').resolve(__dirname, '..', '..', 'cluster.json'));
+      const [rapido, avanzado] = cluster.modelos;
+      // simH arranca con el avanzado (su modelo de siempre) y puede cargar el rapido
+      const H = await crear({
+        id: 'simH', puerto: 18089, tps: 200, paralelo: 2, modelo: avanzado.archivo, modeloBase: avanzado.archivo, msCambio: 300,
+        posibles: [{ modelo: avanzado.archivo, paralelo: 1, tps: 80 }, { modelo: rapido.archivo, paralelo: 2, tps: 200 }],
+      });
+      try {
+        await esperar(async () => (await nodoEnEstado('simH'))?.estado === 'listo', 'simH aparece');
+        assert.strictEqual((await nodoEnEstado('simH')).modeloId, 'avanzado');
+        // Dos respuestas largas del rapido ocupan 2 de sus 3 slots (simA 2 + simB 1): sin cola
+        const largas = [chat({ tokens: 500 }), chat({ tokens: 500 })];
+        await esperar(() => A.activas + B.activas >= 2, 'el rapido con 2 de 3 slots ocupados');
+        assert.strictEqual((await estado()).balanceador.enCola, 0, 'no hay cola: el cambio es por ocupacion');
+        await esperar(async () => { const x = await nodoEnEstado('simH'); return x.modeloId === 'rapido' && !x.cambio && x.estado === 'listo'; },
+          'simH pasa al rapido', 6000);
+        assert.deepStrictEqual(H.cambios, [rapido.archivo]);
+        const e = await estado();
+        assert.ok(e.eventos.some((x) => x.tipo === 'cambio' && /simH.*a Alan rápido: Alan rápido tiene ocupado el \d+ % de sus slots/.test(x.texto)),
+          'evento con el motivo');
+        for (const r of await Promise.all(largas)) assert.ok(r.fin && !r.error, 'las respuestas en curso terminan bien');
+        // Pedir el avanzado de nuevo: nadie lo tiene, simH lo vuelve a cargar
+        const avz = await chat({ modelo: 'avanzado' });
+        assert.strictEqual(avz.fin.nodo, 'simH');
+        assert.deepStrictEqual(H.cambios, [rapido.archivo, avanzado.archivo]);
+      } finally {
+        await H.cerrar();
+        await esperar(async () => !(await estado()).nodos.some((x) => x.id === 'simH'), 'simH sale de la lista', 15000);
       }
     });
 

@@ -433,9 +433,10 @@ Carga relativa saca el mayor rendimiento total y la menor cola de respuestas. Ro
    - Solo cambia si está libre (y no hay pedidos de su modelo esperando), o si ya lleva `minimoEnModeloMs` (60 s) con ese modelo.
    - Así dos modelos se turnan una GPU sin cambiar a cada rato.
 5. **No es el último de su modelo: cambia enseguida.** Lo que estaba respondiendo se corta y **sigue en otro nodo de su modelo**, con la misma continuación que se usa cuando un nodo se cae (sección 6.4). El corte por el cambio no penaliza al nodo.
-6. **Vuelta a casa.** Sin pedidos del modelo cargado por `volverAlBaseTrasMs` (5 min), y sin consultas en curso, el nodo vuelve a su modelo de siempre.
-7. **Cambio fallido.** Un cambio que no termina en `maxCambioModeloMs` (2 min) se da por fallido.
-8. **Durante el cambio,** el nodo no recibe consultas.
+6. **Ceder por ocupación.** Un nodo flexible libre, cuyo modelo nadie pidió en `cederTrasMs` (60 s), pasa a otro modelo que tiene ocupada al menos la mitad de sus slots (`ocupacionParaSumar`, 0,5), sin esperar a que haya cola. Así no queda una GPU quieta con un modelo que nadie usa mientras el otro trabaja con menos nodos. Si después se pide el modelo que dejó, se vuelve a cargar con la regla 1.
+7. **Vuelta a casa.** Sin pedidos del modelo cargado por `volverAlBaseTrasMs` (5 min), y sin consultas en curso, el nodo vuelve a su modelo de siempre. No vuelve si sin él los demás nodos de ese modelo quedarían con la mitad o más de sus slots ocupados (evita el ida y vuelta con la regla 6).
+8. **Cambio fallido.** Un cambio que no termina en `maxCambioModeloMs` (2 min) se da por fallido.
+9. **Durante el cambio,** el nodo no recibe consultas.
 
 **Medido con la RTX 5060 Ti real:**
 

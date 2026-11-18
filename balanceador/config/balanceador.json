@@ -18,5 +18,7 @@
   "minimoEnModeloMs": 60000,
   "volverAlBaseTrasMs": 300000,
   "escalarTrasMs": 15000,
+  "cederTrasMs": 60000,
+  "ocupacionParaSumar": 0.5,
   "maxCambioModeloMs": 120000
 }

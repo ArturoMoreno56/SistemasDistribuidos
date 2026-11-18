@@ -33,6 +33,10 @@
  *     libre o si ya lleva minimoEnModeloMs con ese modelo (asi dos modelos se turnan una GPU sin
  *     cambiar a cada rato). Si no es el ultimo, cambia enseguida: lo que estaba respondiendo se
  *     corta y sigue en otro nodo de su modelo, sin repetir (inferencia.service.js).
+ *   - Un nodo flexible libre, cuyo modelo nadie pidio en cederTrasMs, pasa a otro modelo que tiene
+ *     ocupados al menos ocupacionParaSumar de sus slots (sin esperar a que haya cola): asi no queda
+ *     una GPU quieta con un modelo que nadie usa mientras el otro modelo trabaja con menos nodos.
+ *     Si despues se pide el modelo que dejo, se carga como en el primer caso.
  *   - Sin pedidos del modelo que cargo por volverAlBaseTrasMs, vuelve a su modelo de siempre.
  * Mientras cambia, el nodo no recibe consultas. Un cambio que no termina en maxCambioModeloMs se
  * da por fallido.
@@ -139,6 +143,11 @@ function revisarFlexibles() {
   if (!nodos.some((n) => n.info.posibles && n.info.posibles.length)) return;
   const ahora = Date.now();
   const listoCon = (modelo, salvo) => nodos.filter((o) => o !== salvo && !o.cambio && o.info.estado === 'listo' && o.info.modeloId === modelo);
+  // Parte de los slots de un modelo en uso (0 a 1), sin contar al nodo "salvo". -1 sin nodos.
+  const ocupacionDe = (modelo, salvo) => {
+    const con = listoCon(modelo, salvo);
+    return con.length ? con.reduce((s, o) => s + activasDe(o.id), 0) / con.reduce((s, o) => s + o.info.paralelo, 0) : -1;
+  };
 
   for (const n of nodos) {
     if (n.cambio && ahora - n.cambio.desde > cfg.maxCambioModeloMs) {
@@ -180,11 +189,32 @@ function revisarFlexibles() {
     ordenarCambio(c.n, modelo, c.ultimo, motivo);
   }
 
+  // Un flexible libre con un modelo que nadie pide pasa a uno que tiene sus slots casi llenos.
+  for (const n of nodos) {
+    const actual = n.info.modeloId;
+    if (n.cambio || !n.info.posibles || !n.info.posibles.length || n.info.estado !== 'listo' || n.penalizadoHasta > ahora) continue;
+    if (activasDe(n.id) > 0 || esperando.has(actual)) continue;
+    const quieto = ahora - Math.max(ultimaDemanda.get(actual) || 0, n.modeloDesde);
+    if (quieto < cfg.cederTrasMs) continue;
+    let destino = null;
+    let mayor = 0;
+    for (const m of posiblesDe(n)) {
+      if (m === actual || nodos.some((o) => o.cambio && o.cambio.a === m)) continue;
+      const ocupacion = ocupacionDe(m); // -1 sin nodos de ese modelo: lo resuelve la cola (primer caso)
+      if (ocupacion >= cfg.ocupacionParaSumar && ocupacion > mayor) { destino = m; mayor = ocupacion; }
+    }
+    if (!destino) continue;
+    ordenarCambio(n, destino, true, `${nombreModelo(destino)} tiene ocupado el ${Math.round(mayor * 100)} % de sus slots y nadie pide ${nombreModelo(actual)} hace ${quieto < 120000 ? `${Math.round(quieto / 1000)} s` : `${Math.round(quieto / 60000)} min`}: se suma capacidad`);
+  }
+
   // Sin pedidos del modelo que cargo: vuelve a su modelo de siempre.
   for (const n of nodos) {
     const actual = n.info.modeloId;
     if (n.cambio || !n.info.modeloBaseId || actual === n.info.modeloBaseId || n.info.estado !== 'listo') continue;
     if (activasDe(n.id) > 0 || esperando.has(actual)) continue;
+    // Si sin el los demas nodos de este modelo quedan con los slots casi llenos, se queda: si no,
+    // la regla de arriba lo volveria a traer (ida y vuelta).
+    if (ocupacionDe(actual, n) >= cfg.ocupacionParaSumar) continue;
     const quieto = ahora - Math.max(ultimaDemanda.get(actual) || 0, n.modeloDesde);
     if (quieto < cfg.volverAlBaseTrasMs) continue;
     ordenarCambio(n, n.info.modeloBaseId, true, `sin pedidos de ${nombreModelo(actual)} hace ${quieto < 120000 ? `${Math.round(quieto / 1000)} s` : `${Math.round(quieto / 60000)} min`}, vuelve a su modelo de siempre`);

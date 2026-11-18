@@ -4,6 +4,13 @@ Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesio
 
 Descripcion completa del proyecto (para armar la documentacion final): `DESCRIPCION_PROYECTO.md` en la raiz.
 
+## 18/11/2026 (tarde) - Flexibles: ceder por ocupacion (balanceador 0.12.2)
+
+- Ariel paso su nodo a flexible con `INSTALAR-FLEXIBLE.bat`. Probado con su RX 9060 XT sola en el cluster: primer pedido del avanzado 26,9 s (cambio ~23 s), despues 0,5 s a 18,9 t/s; vuelta al rapido ~12 s.
+- Visto en uso real: con la 3060 en el rapido, los dos flexibles pasaron al avanzado (uno por pedido, otro por cola de 15 s) y quedaron 5 min sin trabajo mientras el rapido iba solo a la 3060 (sin cola, por eso no se sumaban).
+- Regla nueva: un flexible libre cuyo modelo nadie pidio en `cederTrasMs` (60 s) pasa a un modelo con al menos `ocupacionParaSumar` (0.5) de sus slots ocupados, sin esperar cola. La vuelta al modelo de siempre no ocurre si sin el nodo su modelo actual queda con la mitad o mas de los slots ocupados (si no, ida y vuelta entre las dos reglas: lo mostro la prueba).
+- 46 pruebas (nueva: "libre y con un modelo que nadie pide, pasa al modelo que tiene los slots ocupados").
+
 ## 18/11/2026 (noche) - Nodo flexible con un doble clic
 
 - `nodo/INSTALAR-FLEXIBLE.bat` (+ `flexible.ps1`): git pull, cierra el nodo, `instalar-nodo.sh --flexible` y lo vuelve a abrir. Probado de punta a punta en la PC de Arturo: 85,6 y 44,8 t/s medidos, nodo de vuelta en el cluster.

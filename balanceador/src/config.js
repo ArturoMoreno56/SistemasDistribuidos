@@ -28,6 +28,9 @@
  *     volverAlBaseTrasMs    sin pedidos del modelo que cargo, vuelve a su modelo de siempre
  *     escalarTrasMs         si una consulta espera en la cola mas que esto aunque su modelo ya
  *                           tenga nodos, se suma otro nodo flexible a ese modelo
+ *     cederTrasMs           un nodo libre cuyo modelo nadie pidio en este tiempo pasa a otro modelo
+ *                           que tiene ocupados al menos ocupacionParaSumar (0 a 1) de sus slots
+ *     ocupacionParaSumar    (ver cederTrasMs), sin esperar a que haya consultas en la cola
  *     maxCambioModeloMs     un cambio de modelo que no termina en este tiempo se da por fallido
  *     capacidadPorDefecto   tokens/s que se asume para un nodo que no midio su velocidad
  *     sesionHoras           duracion de una sesion iniciada
