@@ -23,12 +23,13 @@ const conversaciones = require('../services/conversaciones.service');
 const respuestas = require('../services/respuestas.service');
 const consultas = require('../services/consultas.service');
 const alan = require('../services/alan.service');
+const usuarioModel = require('../models/usuario.model');
 const { atender } = require('../services/inferencia.service');
 const { ErrorHttp } = require('../utils/errores');
 const { log } = require('../utils/log');
 
 // Agrega a la conversacion el mensaje nuevo, o prepara el reintento de la ultima consulta.
-function prepararConsulta(sesion, conversacion, cuerpo) {
+function prepararConsulta(sesion, conversacion, cuerpo, instrucciones) {
   if (cuerpo.reintentar === true) {
     // Se descarta la respuesta que quedo por la mitad y se responde otra vez la ultima consulta.
     const ultimo = conversacion.mensajes[conversacion.mensajes.length - 1];
@@ -45,7 +46,7 @@ function prepararConsulta(sesion, conversacion, cuerpo) {
   if (texto.length > cfg.maxCaracteresMensaje) {
     throw new ErrorHttp(400, 'mensaje_largo', `El mensaje supera los ${cfg.maxCaracteresMensaje} caracteres. Acórtelo y vuelva a enviarlo.`);
   }
-  if (adjunto && !alan.entraEnContexto(sesion.nombre, { rol: 'usuario', texto, adjunto })) {
+  if (adjunto && !alan.entraEnContexto(sesion.nombre, { rol: 'usuario', texto, adjunto }, instrucciones)) {
     throw new ErrorHttp(400, 'adjunto_grande', 'El documento y el mensaje juntos superan lo que el modelo puede leer en una consulta. Acorte el mensaje o adjunte un documento más corto.');
   }
   conversaciones.agregarMensajeUsuario(conversacion, texto, adjunto);
@@ -83,11 +84,12 @@ async function enviar(req, res) {
   const modelo = modeloPedido(cuerpo.modelo);
   const conversacion = conversacionModel.leer(sesion.usuario, id);
   if (!conversacion) throw new ErrorHttp(404, 'no_encontrada', 'Esa conversación ya no existe.');
-  prepararConsulta(sesion, conversacion, cuerpo);
+  const instrucciones = usuarioModel.leerInstrucciones(sesion.usuario);
+  prepararConsulta(sesion, conversacion, cuerpo, instrucciones);
   conversacionModel.guardar(sesion.usuario, conversacion);
 
   const recibida = Date.now();
-  const mensajes = alan.armarMensajes(sesion.nombre, conversacion.mensajes);
+  const mensajes = alan.armarMensajes(sesion.nombre, conversacion.mensajes, instrucciones);
   const consulta = {
     mensajes,
     maxTokens: alan.maxTokensPara(mensajes),

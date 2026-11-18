@@ -26,4 +26,19 @@ function contar() {
   return sql('SELECT COUNT(*) AS n FROM usuarios').get().n;
 }
 
-module.exports = { listar, insertar, borrarTodos, contar };
+// Nueva contrasena (sal y hash ya calculados en services/auth.service.js).
+function cambiarClave(usuario, sal, hash) {
+  return sql('UPDATE usuarios SET sal = ?, hash = ? WHERE usuario = ?').run(sal, hash, usuario).changes > 0;
+}
+
+// Instrucciones propias para Alan ('' si no escribio ninguna).
+function leerInstrucciones(usuario) {
+  const fila = sql('SELECT instrucciones FROM usuarios WHERE usuario = ?').get(usuario);
+  return (fila && fila.instrucciones) || '';
+}
+
+function guardarInstrucciones(usuario, instrucciones) {
+  sql('UPDATE usuarios SET instrucciones = ? WHERE usuario = ?').run(instrucciones || null, usuario);
+}
+
+module.exports = { listar, insertar, borrarTodos, contar, cambiarClave, leerInstrucciones, guardarInstrucciones };

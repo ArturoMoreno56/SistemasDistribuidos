@@ -11,6 +11,9 @@
  *   GET    /api/conversaciones/:id             mensajes de una conversacion
  *   DELETE /api/conversaciones/:id
  *   POST   /api/conversaciones/:id/mensajes    { texto, adjunto?, modelo? } o { reintentar: true } -> Alan (SSE)
+ *   GET    /api/perfil                         nombre e instrucciones propias del usuario
+ *   PUT    /api/perfil                         { instrucciones } las guarda (Alan las sigue)
+ *   POST   /api/perfil/clave                   { actual, nueva } cambia la contrasena
  *   GET    /api/modelos                        modelos que se pueden elegir y cuantos nodos los atienden
  *   GET    /api/estado                         nodos, cola, eventos, consultas y muestras (monitoreo)
  *   GET    /api/consumo?desde=<ms>             tokens por usuario y por nodo, y ultimas consultas
@@ -35,6 +38,7 @@ router.use(mismoOrigen);
 router.use('/', require('./sesion.routes'));
 router.use(requiereSesion);
 router.use('/conversaciones', require('./conversaciones.routes'));
+router.use('/perfil', require('./perfil.routes'));
 router.use('/', require('./monitoreo.routes'));
 router.use('/balanceo', require('./balanceo.routes'));
 router.use(apiNoEncontrada);

@@ -154,6 +154,8 @@ window.Alan = (() => {
 
     const sesion = await api('/api/sesion');
     $('usuario-nombre').textContent = sesion.nombre;
+    $('usuario-nombre').setAttribute('aria-label', `Perfil de ${sesion.nombre}`);
+    $('usuario-nombre').dataset.inicial = (sesion.nombre || '?').trim().charAt(0).toUpperCase();
     return sesion;
   }
 

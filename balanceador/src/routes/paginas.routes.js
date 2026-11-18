@@ -6,6 +6,7 @@
  *   GET /login     inicio de sesion (RF-01)
  *   GET /nodos     monitoreo de nodos (RF-28 a RF-30)
  *   GET /consumo   consumo por usuario y por nodo (RF-31 a RF-34)
+ *   GET /perfil    nombre, tema, instrucciones para Alan y cambio de clave
  *
  * Las direcciones viejas con ".html" (enlaces y favoritos guardados) redirigen a las nuevas.
  * El control de sesion (sin sesion -> /login) se aplica antes, en middlewares/sesion.js.
@@ -30,5 +31,6 @@ router.get('/', paginas.chat);
 router.get('/login', paginas.login);
 router.get('/nodos', paginas.nodos);
 router.get('/consumo', paginas.consumo);
+router.get('/perfil', paginas.perfil);
 
 module.exports = { router, redirigirViejas };

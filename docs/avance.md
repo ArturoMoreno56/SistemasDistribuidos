@@ -2,6 +2,12 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 18/11/2026 - Perfil (balanceador 0.10.0)
+
+- Pagina /perfil (el nombre de la barra, con su inicial, lleva ahi): nombre y usuario; tema claro, oscuro o el del sistema; instrucciones propias para Alan; cambio de clave con la actual, errores al salir del campo.
+- Instrucciones por usuario: columna usuarios.instrucciones (migracion 3). El prompt lleva primero las reglas de Alan para todos y despues las del usuario, que mandan en idioma, tono y estilo (no en el formato de codigo y documentos). Probado con el 14B: con "Hablame en ingles" respondio "Good evening, señor Arturo..." en ingles y en personaje.
+- 43 pruebas (perfil: instrucciones en el prompt solo del duenio, limites, clave vieja deja de servir, sesion abierta sigue).
+
 ## 18/11/2026 - Chat: selector, buscador, tema, opciones y documentos (balanceador 0.9.0)
 
 - Selector de modelo propio: boton con punto de estado y lista con nombre, resumen y equipos que lo atienden ("No disponible" en rojo). Teclado: flechas, Inicio/Fin, Enter, Escape.

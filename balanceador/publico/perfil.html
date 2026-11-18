@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alan · Perfil</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/estilos.css">
+  <script src="/js/tema.js"></script>
+</head>
+<body>
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+
+  <header class="barra">
+    <a class="marca" href="/"><img src="/favicon.svg" alt="" width="28" height="28">Alan</a>
+    <button type="button" class="boton boton-secundario barra-menu" id="boton-menu"
+            aria-expanded="false" aria-controls="navegacion">Abrir menú</button>
+    <div class="barra-plegable" id="navegacion">
+      <nav class="barra-nav" aria-label="Secciones">
+        <a href="/">Chat</a>
+        <a href="/nodos">Nodos</a>
+        <a href="/consumo">Consumo</a>
+      </nav>
+      <div class="barra-sesion">
+        <span class="con-pista">
+          <button type="button" class="boton boton-discreto boton-icono" id="cambiar-tema" aria-label="Usar tema oscuro">
+            <svg class="icono icono-luna" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                 stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M16.25 11.6A6.5 6.5 0 0 1 8.4 3.75a6.5 6.5 0 1 0 7.85 7.85z"/>
+            </svg>
+            <svg class="icono icono-sol" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                 stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false">
+              <circle cx="10" cy="10" r="3.25"/><path d="M10 2.75v1.5M10 15.75v1.5M2.75 10h1.5M15.75 10h1.5M4.87 4.87l1.06 1.06M14.07 14.07l1.06 1.06M4.87 15.13l1.06-1.06M14.07 5.93l1.06-1.06"/>
+            </svg>
+          </button>
+          <span class="pista pista-derecha" id="pista-tema" aria-hidden="true">Tema oscuro</span>
+        </span>
+        <a class="barra-perfil" id="usuario-nombre" href="/perfil" aria-label="Perfil" aria-current="page"></a>
+        <button type="button" class="boton boton-secundario" id="cerrar-sesion">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+    <main class="perfil" id="contenido" tabindex="-1">
+    <div class="pagina-cabecera">
+      <div>
+        <h1>Perfil</h1>
+        <p class="descripcion">Su cuenta, cómo se ve Alan y cómo quiere que le responda.</p>
+      </div>
+    </div>
+
+    <section class="perfil-tarjeta" aria-labelledby="t-cuenta">
+      <h2 id="t-cuenta">Cuenta</h2>
+      <dl class="perfil-datos">
+        <dt>Nombre</dt><dd id="p-nombre">–</dd>
+        <dt>Usuario</dt><dd id="p-usuario">–</dd>
+      </dl>
+    </section>
+
+    <section class="perfil-tarjeta" aria-labelledby="t-apariencia">
+      <h2 id="t-apariencia">Apariencia</h2>
+      <div class="campo" role="radiogroup" aria-labelledby="rotulo-tema">
+        <span class="rotulo" id="rotulo-tema">Tema</span>
+        <div class="segmentos" id="p-tema">
+          <label><input type="radio" name="tema" value="claro"><span>Claro</span></label>
+          <label><input type="radio" name="tema" value="oscuro"><span>Oscuro</span></label>
+          <label><input type="radio" name="tema" value="sistema"><span>Como el sistema</span></label>
+        </div>
+      </div>
+      <p class="perfil-ayuda">Se guarda en este navegador. También se cambia con el botón del sol y la luna, arriba.</p>
+    </section>
+
+    <section class="perfil-tarjeta" aria-labelledby="t-instrucciones">
+      <h2 id="t-instrucciones">Instrucciones para Alan</h2>
+      <p>Alan las sigue en todas sus respuestas, además de sus reglas de siempre. En el idioma, el tono y el estilo mandan las suyas.</p>
+      <form class="campo" id="f-instrucciones" novalidate>
+        <label for="p-instrucciones">Sus instrucciones</label>
+        <textarea id="p-instrucciones" maxlength="2000" aria-describedby="p-contador p-instrucciones-estado"
+                  placeholder="Por ejemplo: Háblame en inglés. Respuestas cortas, con un ejemplo práctico."></textarea>
+        <div class="perfil-pie">
+          <span class="perfil-contador" id="p-contador">0 / 1000</span>
+          <span class="perfil-estado" id="p-instrucciones-estado" role="status"></span>
+          <button type="submit" class="boton boton-primario" id="p-guardar">Guardar instrucciones</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="perfil-tarjeta" aria-labelledby="t-clave">
+      <h2 id="t-clave">Cambiar clave</h2>
+      <form class="perfil-campos" id="f-clave" novalidate>
+        <div class="campo">
+          <label for="p-actual">Clave actual</label>
+          <input type="password" id="p-actual" autocomplete="current-password" required>
+        </div>
+        <div class="campo">
+          <label for="p-nueva">Clave nueva</label>
+          <input type="password" id="p-nueva" autocomplete="new-password" minlength="6" required aria-describedby="p-nueva-ayuda">
+          <span class="perfil-ayuda" id="p-nueva-ayuda">Al menos 6 caracteres.</span>
+        </div>
+        <div class="campo">
+          <label for="p-repetir">Repita la clave nueva</label>
+          <input type="password" id="p-repetir" autocomplete="new-password" required>
+        </div>
+        <p class="campo-error" id="p-clave-error" role="alert" hidden></p>
+        <p class="perfil-estado" id="p-clave-estado" role="status"></p>
+        <div><button type="submit" class="boton boton-primario" id="p-cambiar">Cambiar clave</button></div>
+      </form>
+    </section>
+  </main>
+
+  <script src="/js/comun.js" defer></script>
+  <script src="/js/perfil.js" defer></script>
+</body>
+</html>

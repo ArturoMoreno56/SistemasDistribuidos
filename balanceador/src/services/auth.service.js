@@ -53,6 +53,15 @@ function agregarUsuario(registro) {
   return agregado;
 }
 
+// Cambia la contrasena: sal nueva y hash scrypt. Las sesiones abiertas siguen (la cookie no
+// depende de la clave).
+async function cambiarClave(nombreUsuario, clave) {
+  const sal = crypto.randomBytes(16).toString('hex');
+  const hash = (await derivar(clave, sal)).toString('hex');
+  usuarioModel.cambiarClave(nombreUsuario, sal, hash);
+  cargarUsuarios();
+}
+
 // Borra todos los usuarios con sus conversaciones (ON DELETE CASCADE). El registro de
 // consultas se conserva. Solo lo usa la semilla con --reiniciar.
 function borrarUsuarios() {
@@ -111,6 +120,7 @@ function sesionDe(req) {
 }
 
 module.exports = {
+  cambiarClave,
   listarUsuarios, cargarUsuarios, agregarUsuario, borrarUsuarios, crearRegistroUsuario, verificarClave,
   cookieDeSesion, cookieDeCierre, sesionDe,
 };

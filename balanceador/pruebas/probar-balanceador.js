@@ -499,6 +499,40 @@ async function principal() {
       assert.strictEqual((await api(`/api/conversaciones/${conDoc.conversacion}/adjuntos/0`, { cookie: sesionAriel })).estadoHttp, 404, 'otro usuario no lo ve');
     });
 
+    await prueba('perfil: instrucciones propias (llegan al prompt despues de las de todos) y cambio de clave', async () => {
+      const p = await api('/api/perfil', { cookie: sesionAriel });
+      assert.strictEqual(p.estadoHttp, 200);
+      assert.strictEqual(p.cuerpo.usuario, 'ariel');
+      assert.strictEqual(p.cuerpo.instrucciones, '');
+      const g = await api('/api/perfil', { metodo: 'PUT', cookie: sesionAriel, cuerpo: { instrucciones: '  Háblame en inglés.  ' } });
+      assert.strictEqual(g.estadoHttp, 200);
+      assert.strictEqual(g.cuerpo.instrucciones, 'Háblame en inglés.');
+      assert.strictEqual((await api('/api/perfil', { cookie: sesionAriel })).cuerpo.instrucciones, 'Háblame en inglés.');
+      await chat({ texto: 'hola', cookie: sesionAriel });
+      const sistema = A.ultimoPedido.messages[0].content;
+      assert.ok(sistema.indexOf('Eres Alan') < sistema.indexOf('PREFERENCIAS PROPIAS DE ARIEL'), 'primero las de todos, despues las del usuario');
+      assert.match(sistema, /Háblame en inglés\.$/);
+      await chat({ texto: 'hola' }); // otro usuario: sin las instrucciones de Ariel
+      assert.ok(!A.ultimoPedido.messages[0].content.includes('PREFERENCIAS PROPIAS'));
+      assert.strictEqual((await api('/api/perfil', { metodo: 'PUT', cookie: sesionAriel, cuerpo: { instrucciones: 'x'.repeat(1001) } })).cuerpo.error, 'instrucciones_largas');
+      assert.strictEqual((await api('/api/perfil', { metodo: 'PUT', cookie: sesionAriel, cuerpo: { instrucciones: 5 } })).cuerpo.error, 'instrucciones_invalidas');
+      await api('/api/perfil', { metodo: 'PUT', cookie: sesionAriel, cuerpo: { instrucciones: '' } });
+      assert.strictEqual((await api('/api/perfil', { cookie: sesionAriel })).cuerpo.instrucciones, '');
+      assert.strictEqual((await api('/api/perfil', { cookie: '' })).estadoHttp, 401, 'sin sesion no hay perfil');
+
+      // Clave: la actual mal -> 400; corta -> 400; bien -> la nueva sirve y la vieja no
+      const mal = await api('/api/perfil/clave', { metodo: 'POST', cookie: sesionAriel, cuerpo: { actual: 'otra', nueva: 'nueva-clave' } });
+      assert.strictEqual(mal.cuerpo.error, 'clave_incorrecta');
+      assert.strictEqual((await api('/api/perfil/clave', { metodo: 'POST', cookie: sesionAriel, cuerpo: { actual: CLAVES.ariel, nueva: '123' } })).cuerpo.error, 'clave_corta');
+      const ok = await api('/api/perfil/clave', { metodo: 'POST', cookie: sesionAriel, cuerpo: { actual: CLAVES.ariel, nueva: 'nueva-clave' } });
+      assert.strictEqual(ok.estadoHttp, 200);
+      assert.strictEqual((await iniciarSesion('ariel', CLAVES.ariel)).estadoHttp, 401, 'la clave vieja ya no sirve');
+      assert.strictEqual((await iniciarSesion('ariel', 'nueva-clave')).estadoHttp, 200, 'la nueva si');
+      assert.strictEqual((await api('/api/perfil', { cookie: sesionAriel })).estadoHttp, 200, 'la sesion abierta sigue');
+      await api('/api/perfil/clave', { metodo: 'POST', cookie: sesionAriel, cuerpo: { actual: 'nueva-clave', nueva: CLAVES.ariel } });
+      assert.strictEqual((await iniciarSesion('ariel')).estadoHttp, 200, 'vuelve a la de siempre');
+    });
+
     await prueba('documento adjunto: muy largo, vacio o mal formado se rechaza con 400 y no se guarda', async () => {
       const id = await crearConversacion(sesionArturo);
       const largo = await chat({ conversacion: id, texto: 'resumen', adjunto: { nombre: 'libro.pdf', texto: 'palabra '.repeat(Math.ceil(MAX_ADJUNTO / 8) + 100) } });
@@ -1037,7 +1071,7 @@ async function principal() {
     });
 
     await prueba('paginas por ruta (sin .html) y archivos con sesion; no se puede salir de publico/', async () => {
-      for (const ruta of ['/', '/nodos', '/consumo', '/login']) {
+      for (const ruta of ['/', '/nodos', '/consumo', '/perfil', '/login']) {
         const r = await api(ruta, { cookie: ruta === '/login' ? '' : sesionArturo });
         assert.strictEqual(r.estadoHttp, 200, ruta);
         assert.match(r.cabeceras.get('content-type'), /text\/html/);
@@ -1045,7 +1079,7 @@ async function principal() {
         assert.ok(!/<script(?![^>]*\bsrc=)/.test(r.cuerpo), `${ruta} no puede tener scripts en linea`);
         assert.ok(!/\sstyle=|<style/.test(r.cuerpo), `${ruta} no puede tener estilos en linea`);
       }
-      for (const ruta of ['/js/comun.js', '/js/chat.js', '/js/nodos.js', '/js/consumo.js', '/estilos.css']) {
+      for (const ruta of ['/js/comun.js', '/js/chat.js', '/js/nodos.js', '/js/consumo.js', '/js/perfil.js', '/js/tema.js', '/estilos.css']) {
         assert.strictEqual((await api(ruta)).estadoHttp, 200, ruta);
       }
       assert.strictEqual((await api('/..%2fservidor.js')).estadoHttp, 404);

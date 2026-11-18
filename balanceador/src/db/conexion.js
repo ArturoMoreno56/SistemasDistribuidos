@@ -100,6 +100,8 @@ const MIGRACIONES = [
   `,
   // 2: modelo que respondio cada consulta (cluster.json "modelos"); las viejas quedan sin valor.
   'ALTER TABLE consultas ADD COLUMN modelo TEXT;',
+  // 3: instrucciones propias de cada usuario para Alan (Perfil)
+  'ALTER TABLE usuarios ADD COLUMN instrucciones TEXT;',
 ];
 
 function abrir(ruta) {

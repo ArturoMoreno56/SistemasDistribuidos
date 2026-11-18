@@ -28,9 +28,19 @@ const PIDE_DOCUMENTO = /(?<!\p{L})(documentos?|informes?|reportes?|cartas?|ensay
 function pideDocumento(mensaje) {
   return Boolean(mensaje && mensaje.rol === 'usuario' && (mensaje.adjunto || PIDE_DOCUMENTO.test(mensaje.texto || '')));
 }
+/*
+ * Primero las reglas de Alan para todos; despues, las instrucciones propias del usuario
+ * (Perfil). En idioma, tono, trato y estilo mandan las del usuario ("hablame en ingles");
+ * el formato de los bloques de codigo y de documentos no cambia, porque de el depende la web.
+ */
+function conInstrucciones(base, nombreUsuario, instrucciones) {
+  if (!instrucciones) return base;
+  return `${base}\n\nPREFERENCIAS PROPIAS DE ${nombreUsuario.toUpperCase()} (las escribió en su perfil). Respétalas en todas tus respuestas: en el idioma, el tono, el trato y el estilo tienen prioridad sobre lo anterior. No cambian el formato de los bloques de código ni de los bloques \`\`\`documento.\n${instrucciones}`;
+}
+
 // La guia va solo si entra junto al ultimo mensaje: un documento adjunto grande tiene prioridad.
-function sistemaPara(nombreUsuario, ultimo) {
-  const base = cfg.alan.promptSistema.replaceAll('{nombre}', nombreUsuario);
+function sistemaPara(nombreUsuario, ultimo, instrucciones = '') {
+  const base = conInstrucciones(cfg.alan.promptSistema.replaceAll('{nombre}', nombreUsuario), nombreUsuario, instrucciones);
   if (!cfg.alan.guiaDocumentos || !pideDocumento(ultimo)) return base;
   const conGuia = `${base}\n\n${cfg.alan.guiaDocumentos}`;
   return estimar(conGuia) + estimar(contenido(ultimo)) <= PRESUPUESTO ? conGuia : base;
@@ -44,8 +54,8 @@ function contenido(m) {
 }
 
 // Un mensaje nuevo tiene que entrar solo (con el prompt de sistema) en el contexto.
-function entraEnContexto(nombreUsuario, mensaje) {
-  return estimar(sistemaPara(nombreUsuario)) + estimar(contenido(mensaje)) <= PRESUPUESTO;
+function entraEnContexto(nombreUsuario, mensaje, instrucciones = '') {
+  return estimar(sistemaPara(nombreUsuario, null, instrucciones)) + estimar(contenido(mensaje)) <= PRESUPUESTO;
 }
 
 /*
@@ -55,8 +65,8 @@ function entraEnContexto(nombreUsuario, mensaje) {
  * mas reciente tambien se conserva mientras entre: las preguntas que siguen suelen ser
  * sobre el, aunque ya haya mensajes mas nuevos.
  */
-function armarMensajes(nombreUsuario, mensajes) {
-  const sistema = sistemaPara(nombreUsuario, mensajes[mensajes.length - 1]);
+function armarMensajes(nombreUsuario, mensajes, instrucciones = '') {
+  const sistema = sistemaPara(nombreUsuario, mensajes[mensajes.length - 1], instrucciones);
   const costos = mensajes.map((m) => estimar(contenido(m)));
   const ultimo = mensajes.length - 1;
   let usados = estimar(sistema) + (ultimo >= 0 ? costos[ultimo] : 0);
