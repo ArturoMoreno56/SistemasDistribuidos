@@ -8,7 +8,7 @@ const auth = require('../services/auth.service');
 const { ErrorHttp } = require('../utils/errores');
 
 // Lo unico de la web que se entrega sin sesion: la pagina de login y lo que ella usa.
-const PAGINAS_SIN_SESION = new Set(['/login', '/estilos.css', '/favicon.svg', '/js/login.js', '/js/tema.js']);
+const PAGINAS_SIN_SESION = new Set(['/login', '/favicon.svg', '/css/base.css', '/css/vistas/login.css', '/js/vistas/login.js', '/js/comun/tema.js']);
 
 // API: sin sesion valida, 401. Con sesion, queda en req.sesion ({ usuario, nombre }).
 function requiereSesion(req, res, next) {

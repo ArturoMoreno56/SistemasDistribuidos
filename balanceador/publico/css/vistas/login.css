@@ -1,0 +1,41 @@
+/* login.css - Pagina de acceso (/login). Se carga despues de base.css. */
+
+.boton-ancho { width: 100%; }
+
+.alerta {
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--peligro);
+  border-radius: var(--radio);
+  background: var(--peligro-lavado);
+  color: var(--tinta);
+  font-size: var(--texto-secundario);
+}
+
+.pagina-acceso { display: grid; place-items: center; padding: var(--e6) var(--e4); }
+
+.acceso { width: 100%; max-width: 400px; }
+
+.acceso-tarjeta {
+  display: grid;
+  gap: var(--e6);
+  padding: var(--e8);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra-1), var(--brillo-superior);
+}
+
+.acceso-encabezado { display: grid; gap: var(--e2); }
+
+.acceso-encabezado .marca { margin-bottom: var(--e2); }
+
+.acceso-encabezado .descripcion { font-size: var(--texto-secundario); }
+
+.acceso-formulario { display: grid; gap: var(--e4); }
+
+.acceso-nota { color: var(--tinta-tenue); font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
+
+/* ---------- 8. Pantallas angostas ---------- */
+@media (max-width: 767.98px) {
+  .acceso-tarjeta { padding: var(--e6); }
+}

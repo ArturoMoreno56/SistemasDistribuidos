@@ -44,7 +44,7 @@ DOCUMENTOS ADJUNTOS
   En el chat, "Adjuntar documento" (o arrastrar el archivo al campo del mensaje) acepta
   PDF, Word (.docx), texto y codigo fuente (.txt, .md, .py, .js, .java, .sql, ...).
   El texto se saca en el navegador
-  (publico/js/documentos.js: lector propio para .docx; pdf.js de Mozilla, Apache 2.0,
+  (publico/js/chat/documentos.js: lector propio para .docx; pdf.js de Mozilla, Apache 2.0,
   copiado en publico/vendor/pdfjs/ y cargado solo al adjuntar un PDF). Al balanceador
   llega solo el texto; los nodos no cambian.
   Limite: maxCaracteresAdjunto (config/balanceador.json, 20000, unas 9 paginas), y
@@ -83,7 +83,7 @@ CREAR ARCHIVOS (DESCARGAR LO QUE ESCRIBE ALAN)
   su lenguaje) y cada respuesta tiene "Descargar como documento": Word (.docx), PDF
   (impresion del navegador, "Guardar como PDF"), Markdown (.md) o texto (.txt). Antes de
   descargar se abre una vista previa donde se puede cambiar el nombre y el formato.
-  Todo pasa en el navegador (publico/js/archivos.js: escritor propio de .docx, un zip
+  Todo pasa en el navegador (publico/js/chat/archivos.js: escritor propio de .docx, un zip
   sin comprimir con el XML minimo de Word). El prompt de Alan (config/alan.json) le pide
   poner el nombre del archivo junto al lenguaje (```python calculadora.py); si no lo pone,
   se toma uno con esa extension del texto anterior o de un comentario en la primera linea
@@ -274,7 +274,20 @@ CARPETAS (aplicacion Express por capas)
   scripts/semilla.js          usuarios y conversaciones de ejemplo
   scripts/migrar-json.js      importa los datos de la version anterior (JSON)
   .env.ejemplo                modelo del .env (ruta de la base)
-  publico/                    paginas, estilos.css (colores y medidas en variables) y js/
+  publico/                    la web, ordenada por vista (sin codigo en los HTML):
+    vistas/                   las paginas: login.html, index.html (chat), nodos.html,
+                              consumo.html, perfil.html, carga.html (las entrega
+                              paginas.controller.js; no se pueden pedir con ".html")
+    css/base.css              lo comun: variables (colores, letras, medidas), tema claro y
+                              oscuro, controles, barra, tarjetas, tablas, dialogos
+    css/vistas/<vista>.css    lo propio de cada pagina (se carga despues de base.css)
+    js/comun/                 comun.js (sesion, barra, avisos, utilidades) y tema.js
+    js/vistas/<vista>.js      la logica de cada pagina
+    js/chat/                  modulos del chat: archivos.js (Word, PDF, descargas) y
+                              documentos.js (leer PDF y Word adjuntos)
+    vendor/                   bibliotecas copiadas: pdfjs, katex
+  Pagina nueva: vistas/<nombre>.html + css/vistas/<nombre>.css + js/vistas/<nombre>.js,
+  la ruta en src/routes/paginas.routes.js. Una clase que usan varias paginas va en base.css.
   pruebas/                    nodo simulado y pruebas automaticas
 
   Para agregar una ruta: el controlador en src/controllers/, la ruta en src/routes/ (y, si

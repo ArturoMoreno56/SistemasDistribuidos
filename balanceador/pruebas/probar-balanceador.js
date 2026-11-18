@@ -225,12 +225,12 @@ async function principal() {
         assert.strictEqual(r.estadoHttp, 401, ruta);
         assert.strictEqual(r.cuerpo.error, 'sin_sesion');
       }
-      for (const ruta of ['/', '/nodos', '/consumo', '/js/chat.js', '/js/consumo.js', '/cualquier-cosa']) {
+      for (const ruta of ['/', '/nodos', '/consumo', '/js/vistas/chat.js', '/js/vistas/consumo.js', '/css/vistas/chat.css', '/cualquier-cosa']) {
         const r = await api(ruta, { cookie: '' });
         assert.strictEqual(r.estadoHttp, 302, ruta);
         assert.strictEqual(r.cabeceras.get('location'), '/login');
       }
-      for (const ruta of ['/login', '/estilos.css', '/js/login.js', '/favicon.svg']) {
+      for (const ruta of ['/login', '/css/base.css', '/css/vistas/login.css', '/js/vistas/login.js', '/js/comun/tema.js', '/favicon.svg']) {
         assert.strictEqual((await api(ruta, { cookie: '' })).estadoHttp, 200, ruta);
       }
       assert.strictEqual((await api('/api/conversaciones', { metodo: 'POST', cookie: '' })).estadoHttp, 401);
@@ -1163,7 +1163,7 @@ async function principal() {
         assert.ok(!/<script(?![^>]*\bsrc=)/.test(r.cuerpo), `${ruta} no puede tener scripts en linea`);
         assert.ok(!/\sstyle=|<style/.test(r.cuerpo), `${ruta} no puede tener estilos en linea`);
       }
-      for (const ruta of ['/js/comun.js', '/js/chat.js', '/js/nodos.js', '/js/consumo.js', '/js/perfil.js', '/js/tema.js', '/js/carga.js', '/vendor/katex/katex.min.js', '/vendor/katex/mhchem.min.js', '/estilos.css']) {
+      for (const ruta of ['/js/comun/comun.js', '/js/comun/tema.js', '/js/vistas/chat.js', '/js/vistas/nodos.js', '/js/vistas/consumo.js', '/js/vistas/perfil.js', '/js/vistas/carga.js', '/js/chat/archivos.js', '/js/chat/documentos.js', '/vendor/katex/katex.min.js', '/vendor/katex/mhchem.min.js', '/css/base.css', ...['login', 'chat', 'nodos', 'consumo', 'perfil', 'carga'].map((v) => `/css/vistas/${v}.css`)]) {
         assert.strictEqual((await api(ruta)).estadoHttp, 200, ruta);
       }
       assert.strictEqual((await api('/..%2fservidor.js')).estadoHttp, 404);

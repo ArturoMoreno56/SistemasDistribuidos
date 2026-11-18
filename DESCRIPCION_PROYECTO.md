@@ -479,7 +479,14 @@ balanceador/
   src/middlewares/          seguridad (CSP), sesión, origen, JSON, estáticos, errores
   config/alan.json          personalidad de Alan
   config/balanceador.json   tiempos y límites
-  publico/                  la web (HTML, CSS, JS)
+  publico/                  la web, ordenada por vista (sin código en los HTML):
+    vistas/                 las páginas (login, chat, nodos, consumo, perfil, carga)
+    css/base.css            variables, tema claro y oscuro, componentes comunes
+    css/vistas/             lo propio de cada página
+    js/comun/               sesión, barra, tema
+    js/vistas/              la lógica de cada página
+    js/chat/                módulos del chat (documentos, Word y PDF)
+    vendor/                 bibliotecas copiadas (pdf.js, KaTeX)
   pruebas/                  nodo simulado y pruebas automáticas
 ```
 
@@ -545,7 +552,7 @@ Usa el módulo nativo `node:sqlite`: un solo archivo, modo WAL y claves foránea
 
 ## 8. Aplicación web
 
-HTML, CSS y JavaScript sin compilación ni frameworks. Toda la estética está en variables CSS (`estilos.css`), con tema claro y oscuro (RF-14). Las páginas no tienen `.html` en la dirección, y todas piden sesión salvo el login (RNF-08).
+HTML, CSS y JavaScript sin compilación ni frameworks. Toda la estética está en variables CSS (`css/base.css`), con tema claro y oscuro (RF-14). Cada página tiene su HTML en `publico/vistas/`, su CSS en `css/vistas/` y su JS en `js/vistas/`, sin código mezclado en el HTML: la política de contenido no permite scripts ni estilos en línea. Las páginas no tienen `.html` en la dirección, y todas piden sesión salvo el login (RNF-08).
 
 ### 8.1 Login (`/login`)
 

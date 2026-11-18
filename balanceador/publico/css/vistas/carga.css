@@ -1,0 +1,45 @@
+/* carga.css - Prueba de carga (/carga). Se carga despues de base.css. */
+
+.carga-config { display: grid; gap: var(--e6); }
+
+.carga-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--e4); }
+
+.carga-campos input { max-width: 10rem; }
+
+.carga-marcar { display: flex; gap: var(--e2); }
+
+.carga-preguntas { display: grid; gap: var(--e1); max-height: 22rem; margin: 0; padding: var(--e1); overflow-y: auto; border: 1px solid var(--borde); border-radius: var(--radio); }
+
+.carga-pregunta { display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: var(--e3); padding: var(--e2) var(--e3); border-radius: calc(var(--radio) - 2px); font-size: var(--texto-secundario); cursor: pointer; }
+
+.carga-pregunta:hover { background: var(--superficie-hundida); }
+
+.carga-pregunta input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--acento); }
+
+.carga-pregunta-texto { color: var(--tinta); }
+
+.carga-insignia { padding: 0 var(--e2); border-radius: 999px; background: var(--superficie-hundida); color: var(--tinta-suave); font-size: var(--texto-meta); line-height: 1.6; white-space: nowrap; }
+
+.carga-insignia.larga { background: var(--acento-lavado); color: var(--acento); }
+
+.carga-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--e3) var(--e4); }
+
+.carga-acciones .carga-total { margin-right: auto; color: var(--tinta-suave); font-size: var(--texto-secundario); }
+
+.carga-acciones .campo-error { flex-basis: 100%; text-align: right; }
+
+.carga-acciones .boton[hidden] { display: none; }
+
+.carga-progreso { height: 8px; overflow: hidden; border-radius: 999px; background: var(--superficie-hundida); }
+
+.carga-progreso span { display: block; width: 0; height: 100%; border-radius: 999px; background: var(--acento); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .carga-progreso span { transition: width var(--mov-200) var(--entrada); }
+}
+
+.carga-tablas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--e6); }
+
+.carga-subtitulo { margin-bottom: var(--e2); font-size: var(--texto-cuerpo); }
+
+#s-resultado[hidden] { display: none; }

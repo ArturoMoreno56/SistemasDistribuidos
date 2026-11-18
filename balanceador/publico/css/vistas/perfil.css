@@ -1,0 +1,19 @@
+/* perfil.css - Perfil (/perfil). Se carga despues de base.css. */
+
+.perfil-datos { display: grid; grid-template-columns: max-content 1fr; gap: var(--e2) var(--e6); margin: 0; }
+
+.perfil-datos dt { color: var(--tinta-suave); }
+
+.perfil-datos dd { margin: 0; font-weight: var(--peso-medio); }
+
+.perfil-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e3); }
+
+.perfil-contador { color: var(--tinta-tenue); font-size: var(--texto-meta); font-variant-numeric: tabular-nums; }
+
+.perfil-contador.excedido { color: var(--peligro); }
+
+.perfil-estado { color: var(--estado-bien); font-size: var(--texto-secundario); }
+
+.perfil-estado.error { color: var(--peligro); }
+
+.perfil-campos { display: grid; gap: var(--e4); max-width: 24rem; }

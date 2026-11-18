@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Alan · Chat</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/estilos.css">
-  <script src="/js/tema.js"></script>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/vistas/chat.css">
+  <script src="/js/comun/tema.js"></script>
 </head>
 <body class="pagina-chat" data-vista="lista">
   <a class="saltar" href="#mensaje">Saltar al mensaje</a>
@@ -251,11 +252,11 @@
   <!-- Lo que se imprime al elegir PDF (el resto de la pagina se oculta al imprimir) -->
   <div class="impresion" id="impresion" hidden></div>
 
-  <script src="/js/comun.js" defer></script>
-  <script src="/js/documentos.js" defer></script>
-  <script src="/js/archivos.js" defer></script>
+  <script src="/js/comun/comun.js" defer></script>
+  <script src="/js/chat/documentos.js" defer></script>
+  <script src="/js/chat/archivos.js" defer></script>
   <script src="/vendor/katex/katex.min.js" defer></script>
   <script src="/vendor/katex/mhchem.min.js" defer></script>
-  <script src="/js/chat.js" defer></script>
+  <script src="/js/vistas/chat.js" defer></script>
 </body>
 </html>

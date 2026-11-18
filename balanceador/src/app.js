@@ -4,7 +4,7 @@
  *
  *   /api/...                          la API (routes/index.js), JSON salvo la respuesta de Alan (SSE)
  *   /, /login, /nodos, /consumo       las paginas (routes/paginas.routes.js), con sesion salvo /login
- *   /estilos.css, /js/..., /vendor/   los archivos de publico/, con sesion salvo lo que usa /login
+ *   /css/..., /js/..., /vendor/   los archivos de publico/, con sesion salvo lo que usa /login
  *
  * Capas:
  *   routes/       que URL va a que controlador
@@ -31,7 +31,7 @@ function crearApp() {
   app.set('trust proxy', 'loopback'); // detras de Caddy, req.ip es el del navegador
 
   app.use(seguridad.cabeceras);
-  // Version del balanceador en cada respuesta de la API: la pagina avisa si cambio (publico/js/comun.js)
+  // Version del balanceador en cada respuesta de la API: la pagina avisa si cambio (publico/js/comun/comun.js)
   app.use('/api', (req, res, next) => { res.set('X-Alan-Version', VERSION); next(); });
   app.use('/api', api);
 

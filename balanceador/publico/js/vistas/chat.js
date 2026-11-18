@@ -181,9 +181,18 @@
   // Alan responde con Markdown simple (negrita, listas, codigo). Se arma con nodos del DOM,
   // nunca con innerHTML: el texto del modelo no puede inyectar HTML.
   // Formulas matematicas y quimicas en LaTeX: $...$ o \(...\) en la linea, $$...$$ o \[...\]
-  // aparte; quimica con \ce{...} (mhchem). Un "$" de precios no cuenta: el de cierre no puede
-  // tener un espacio antes ni un numero despues ("cuesta $5 y $10" queda como texto).
-  const EN_LINEA = /(`[^`\n]+`|\$\$[^\n]+?\$\$|\\\[[^\n]+?\\\]|\\\([^\n]+?\\\)|\$[^\s$](?:[^$\n]*?[^\s$\\])?\$(?!\d)|\*\*[^\n]+?\*\*|\*[^\s*][^\n*]*\*)/g;
+  // aparte; quimica con \ce{...} (mhchem). Un "$" de precios no cuenta (ver esFormula).
+  const EN_LINEA = /(`[^`\n]+`|\$\$[^\n]+?\$\$|\\\[[^\n]+?\\\]|\\\([^\n]+?\\\)|\$[^$\n]+?\$(?!\d)|\*\*[^\n]+?\*\*|\*[^\s*][^\n*]*\*)/g;
+
+  // Lo que hay entre dos "$" es una formula si no tiene espacios en los bordes y no empieza con un
+  // numero ("$x^2$"), o si tiene simbolos de LaTeX ("$ A = \pi r^2 $") o es una sola letra
+  // ("$ r $"). Asi "cuesta $5 y luego $10" sigue siendo texto.
+  function esFormula(dentro) {
+    const limpio = dentro.trim();
+    if (!limpio) return false;
+    if (/[\\^_=]/.test(limpio) || /^[A-Za-z]$/.test(limpio)) return true;
+    return limpio === dentro && !/^\d/.test(dentro);
+  }
 
   /*
    * Formula con KaTeX (publico/vendor/katex, MIT), en MathML: lo dibuja el navegador con su
@@ -214,8 +223,11 @@
         destino.append(crear('code', { texto: trozo.slice(1, -1) }));
       } else if (trozo.startsWith('$$') || trozo.startsWith('\\[')) {
         destino.append(formula(trozo.slice(2, -2), true));
-      } else if (trozo.startsWith('$') || trozo.startsWith('\\(')) {
-        destino.append(formula(trozo.startsWith('$') ? trozo.slice(1, -1) : trozo.slice(2, -2), false));
+      } else if (trozo.startsWith('\\(')) {
+        destino.append(formula(trozo.slice(2, -2).trim(), false));
+      } else if (trozo.startsWith('$')) {
+        if (esFormula(trozo.slice(1, -1))) destino.append(formula(trozo.slice(1, -1).trim(), false));
+        else destino.append(trozo);
       } else {
         const fuerte = trozo.startsWith('**');
         const elemento = crear(fuerte ? 'strong' : 'em');
@@ -1240,7 +1252,7 @@
     if (archivo.dialogo.open) archivo.dialogo.close();
   }
 
-  // PDF: se imprime solo el documento (estilos de impresion en estilos.css) y el navegador
+  // PDF: se imprime solo el documento (estilos de impresion en css/vistas/chat.css) y el navegador
   // ofrece "Guardar como PDF". El titulo de la pagina es el nombre que propone para el archivo.
   function imprimir(contenido, nombre, plantilla) {
     archivo.impresion.replaceChildren(hoja(contenido, plantilla));

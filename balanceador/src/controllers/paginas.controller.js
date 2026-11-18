@@ -9,9 +9,9 @@ const path = require('path');
 const cfg = require('../config');
 const { CSP } = require('../middlewares/seguridad');
 
-// Devuelve el controlador que entrega publico/<archivo>
+// Devuelve el controlador que entrega publico/vistas/<archivo>
 function pagina(archivo) {
-  const ruta = path.join(cfg.dirPublico, archivo);
+  const ruta = path.join(cfg.dirPublico, 'vistas', archivo);
   return (req, res, next) => {
     res.set({ 'Content-Security-Policy': CSP, 'Cache-Control': 'no-cache' });
     res.sendFile(ruta, (e) => { if (e) next(e); });

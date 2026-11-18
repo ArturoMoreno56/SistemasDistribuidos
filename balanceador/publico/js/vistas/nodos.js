@@ -8,7 +8,7 @@
  *
  * Graficos: Chart.js desde el CDN. Si no carga (sin internet), el resto funciona igual y
  * los mismos numeros estan en la tabla "Resumen del periodo".
- * El color de cada serie sigue al numero del nodo (ver estilos.css), nunca a su posicion.
+ * El color de cada serie sigue al numero del nodo (ver css/base.css), nunca a su posicion.
  */
 (() => {
   const {

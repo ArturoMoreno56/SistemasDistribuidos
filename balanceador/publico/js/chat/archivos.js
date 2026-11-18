@@ -28,7 +28,7 @@
   const TIPOS = { html: 'text/html', css: 'text/css', js: 'text/javascript', json: 'application/json', md: 'text/markdown', csv: 'text/csv', svg: 'image/svg+xml' };
 
   /*
-   * Plantillas de Word y PDF: tipografia y colores. Las mismas claves usa estilos.css
+   * Plantillas de Word y PDF: tipografia y colores. Las mismas claves usa css/vistas/chat.css
    * (.plantilla-clasica, ...) para la vista previa y la impresion.
    */
   const PLANTILLAS = {

@@ -1,0 +1,79 @@
+/* nodos.css - Monitoreo de nodos (/nodos): tarjetas, graficos y eventos. Se carga despues de base.css. */
+
+.ayuda { color: var(--tinta-tenue); font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
+
+.filtros-fila { display: flex; flex-wrap: wrap; gap: var(--e4) var(--e8); }
+
+.filtros-nota { margin-top: calc(-1 * var(--e2)); color: var(--tinta-suave); font-size: var(--texto-secundario); }
+
+.tarjeta-esqueleto { height: 320px; border: 0; box-shadow: none; }
+
+.tarjeta-vacia { grid-column: 1 / -1; }
+
+.tarjeta-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--e3); }
+
+.tarjeta-cabecera > div { display: grid; min-width: 0; }
+
+.nodo-detalle { color: var(--tinta-suave); font-size: var(--texto-secundario); overflow-wrap: anywhere; }
+
+.medidas { display: grid; gap: var(--e3); }
+
+.medida-rotulo { color: var(--tinta-suave); }
+
+.medida-valor { font-variant-numeric: tabular-nums; text-align: right; }
+
+.medidor, .slots { grid-column: 1 / -1; }
+
+.medidor { height: 8px; border-radius: var(--radio-chico); background: color-mix(in srgb, var(--serie, var(--serie-otra)) 18%, var(--superficie)); overflow: hidden; }
+
+.medidor-relleno { display: block; width: 0; height: 100%; border-radius: var(--radio-chico); background: var(--serie, var(--serie-otra)); }
+
+.slots { display: flex; gap: 2px; }
+
+.slot { flex: 1; height: 8px; border-radius: var(--radio-chico); background: color-mix(in srgb, var(--serie, var(--serie-otra)) 18%, var(--superficie)); }
+
+.slot.ocupado { background: var(--serie, var(--serie-otra)); }
+
+.tarjeta-pie { display: grid; gap: var(--e1); padding-top: var(--e3); border-top: 1px solid var(--borde); color: var(--tinta-tenue); font-size: var(--texto-meta); line-height: var(--interlinea-meta); }
+
+.leyenda { display: flex; flex-wrap: wrap; gap: var(--e2) var(--e6); color: var(--tinta-suave); font-size: var(--texto-secundario); }
+
+.leyenda li { display: inline-flex; align-items: center; gap: var(--e2); }
+
+.grafico { display: grid; gap: var(--e3); min-width: 0; padding: var(--e4); }
+
+.grafico-principal { grid-column: 1 / -1; }
+
+.grafico figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--e1) var(--e4); font-size: var(--texto-secundario); font-weight: var(--peso-medio); }
+
+.grafico-nota { color: var(--tinta-tenue); font-size: var(--texto-meta); font-weight: var(--peso-normal); line-height: var(--interlinea-meta); }
+
+.grafico-lienzo { position: relative; height: 160px; min-width: 0; }
+
+.grafico-principal .grafico-lienzo { height: 240px; }
+
+.grafico-vacio {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: var(--e4);
+  color: var(--tinta-tenue);
+  font-size: var(--texto-secundario);
+  text-align: center;
+}
+
+/* Tabla de muchas columnas: los encabezados se parten en dos lineas para que entre sin desplazar */
+.tabla-ajustada thead th { min-width: 96px; vertical-align: bottom; white-space: normal; }
+
+/* ---------- 8. Pantallas angostas ---------- */
+@media (max-width: 767.98px) {
+  /* Los selectores de Nodos ocupan el ancho y reparten sus opciones */
+  .filtros-fila .filtros { flex-basis: 100%; }
+  .filtros-fila .segmentos { display: flex; width: 100%; }
+  .filtros-fila .segmentos label { flex: 1 1 auto; }
+  .filtros-fila .segmentos span { flex: 1; justify-content: center; padding: 0 var(--e2); }
+}
+
+/* Prueba de carga (/carga) */
+.pagina-cabecera-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e3) var(--e4); }

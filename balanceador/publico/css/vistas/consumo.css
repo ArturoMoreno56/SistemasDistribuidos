@@ -1,0 +1,7 @@
+/* consumo.css - Consumo (/consumo). Se carga despues de base.css. */
+
+.vacio-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--e3); }
+
+.reparto { display: flex; gap: 2px; width: 160px; height: 8px; }
+
+.reparto span { min-width: 2px; height: 100%; border-radius: var(--radio-chico); background: var(--serie, var(--serie-otra)); }

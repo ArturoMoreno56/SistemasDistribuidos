@@ -4,6 +4,14 @@ Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesio
 
 Descripcion completa del proyecto (para armar la documentacion final): `DESCRIPCION_PROYECTO.md` en la raiz.
 
+## 18/11/2026 (noche) - Frontend ordenado por vista (balanceador 0.12.1)
+
+Pedido de Arturo: ordenar el CSS y el JS de las vistas en carpetas. Los HTML ya no tenian codigo (la politica de contenido no lo permite), pero habia un solo `estilos.css` de 1340 lineas y todo el JS en una carpeta.
+- `publico/vistas/` (las 6 paginas), `css/base.css` + `css/vistas/<vista>.css`, `js/comun/`, `js/vistas/`, `js/chat/`. Mapa en `balanceador/LEEME.txt` (CARPETAS).
+- El CSS se repartio con un script: cada regla va a la vista cuya clase exige (si la clase solo existe en esa vista) o a `base.css`. Se revisaron los casos en que el orden de la cascada podia cambiar (ninguno cambia el resultado).
+- Verificado con capturas de las 6 paginas (y el chat con conversacion, menu de opciones y selector de modelo), en claro y oscuro, a 1280 y 375 px, antes y despues: iguales pixel a pixel salvo lo que cambia solo (graficos y horas en Nodos). 45 pruebas.
+- Formulas: tambien se reconocen con espacios dentro de los `$` cuando tienen simbolos de LaTeX o son una letra (`$ A = \pi r^2 $`, como las escribe el 14B); "cuesta $5 y $10" sigue siendo texto.
+
 ## 18/11/2026 (tarde) - Nodos flexibles y formulas en el chat (balanceador 0.12.0, agente 1.2.0)
 
 Pedido de Arturo: que la 5060 Ti no quede solo para Alan avanzado (el avanzado no era distribuido y el rapido perdia la GPU mas rapida). Ahora un nodo de 16 GB es **flexible**: atiende el rapido y carga el avanzado cuando se pide.
