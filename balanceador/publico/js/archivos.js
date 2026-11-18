@@ -3,13 +3,17 @@
  * archivos.js - Convierte lo que escribio Alan en un archivo para descargar.
  *
  * Todo pasa en el navegador (los nodos y el balanceador no cambian):
+ *   documento  lo que Alan escribe en un bloque ```documento <titulo> (informes, cartas...):
+ *              el chat lo muestra como una tarjeta y se descarga como Word, PDF, .md o .txt
  *   codigo     el contenido de un bloque de codigo, con la extension de su lenguaje
  *   .docx      escritor propio: un zip sin comprimir con el XML minimo de Word
- *              (titulos, parrafos, listas, negrita, cursiva y codigo)
+ *              (titulo, subtitulos con estilos de Word, parrafos, listas, tablas, negrita,
+ *              cursiva y codigo)
  *   .md .txt   el texto tal cual (en .txt sin las marcas de formato)
  *   PDF        lo hace la impresion del navegador ("Guardar como PDF"), ver chat.js
  *
- * window.Alan.archivos = { extensionDe, nombreDeCodigo, nombreDeRespuesta, docx, textoPlano, descargar }
+ * window.Alan.archivos = { extensionDe, limpiarNombre, nombreDeCodigo, nombreDeRespuesta, leerDocumento,
+ *                          expandirDocumentos, filasDeTabla, docx, textoPlano, descargar }
  */
 (() => {
   // Lenguaje del bloque de codigo -> extension del archivo
@@ -34,12 +38,15 @@
   /*
    * Nombre para un bloque de codigo. Por orden: el que Alan puso junto al lenguaje
    * (```python calculadora.py), uno con la misma extension mencionado en el texto de
-   * antes (`calculadora.py`), o "codigo.<ext>".
+   * antes (`calculadora.py`), uno en un comentario en la primera linea del codigo
+   * (# calculadora.py), o "codigo.<ext>".
    */
-  function nombreDeCodigo(lenguaje, indicado, textoAntes) {
+  function nombreDeCodigo(lenguaje, indicado, textoAntes, primeraLinea) {
     const ext = extensionDe(lenguaje);
     if (indicado && /\.[a-z0-9]+$/i.test(indicado)) return limpiarNombre(indicado.split(/[\\/]/).pop(), `codigo.${ext}`);
     if (ext === 'Dockerfile') return 'Dockerfile';
+    const comentario = /^\s*(?:#|\/\/|--|\/\*|<!--|;|')\s*(?:archivo:\s*)?([\w.-]+\.([a-z0-9]{1,5}))\s*(?:\*\/|-->)?\s*$/i.exec(primeraLinea || '');
+    if (comentario && comentario[2].toLowerCase() === ext.toLowerCase()) return limpiarNombre(comentario[1], `codigo.${ext}`);
     const mencionados = [...(textoAntes || '').matchAll(/[\w.-]+\.([a-z0-9]{1,5})\b/gi)].filter((m) => m[1].toLowerCase() === ext);
     if (mencionados.length) return limpiarNombre(mencionados[mencionados.length - 1][0], `codigo.${ext}`);
     return `codigo.${ext}`;
@@ -52,10 +59,85 @@
     return limpiarNombre(base, 'Respuesta de Alan');
   }
 
+  /*
+   * Bloque ```documento que empieza en lineas[i]. Devuelve { titulo, contenido, fin, completo }:
+   * fin = ultima linea del bloque, completo = si llego el ``` que lo cierra (mientras Alan
+   * escribe, todavia no). Un bloque de codigo adentro (```python ... ```) no lo cierra.
+   * Acepta las variantes que escriben los modelos: el titulo en la linea siguiente, o
+   * "```documento / titulo / ```" con el documento debajo, fuera del bloque.
+   * El contenido siempre empieza con "# <titulo>".
+   */
+  const ABRE_DOCUMENTO = /^\s*```\s*document[oa]?\b\s*(.*)$/i;
+  const esDocumento = (linea) => ABRE_DOCUMENTO.test(linea);
+  function hastaElCierre(lineas, desde) {
+    const cuerpo = [];
+    let profundidad = 0;
+    for (let j = desde; j < lineas.length; j++) {
+      const l = lineas[j];
+      if (/^\s*```\s*$/.test(l)) {
+        if (!profundidad) return { cuerpo, fin: j, completo: true };
+        profundidad--;
+      } else if (/^\s*```\S/.test(l)) profundidad++;
+      cuerpo.push(l);
+    }
+    return { cuerpo, fin: lineas.length - 1, completo: false };
+  }
+  const sinMarcas = (s) => s.replace(/^#+\s*/, '').replace(/[*_`]/g, '').replace(/^["«]|["»]$/g, '').trim();
+  function leerDocumento(lineas, i) {
+    let titulo = sinMarcas(ABRE_DOCUMENTO.exec(lineas[i])[1].replace(/\.(docx|pdf|md|txt)$/i, ''));
+    let { cuerpo, fin, completo } = hastaElCierre(lineas, i + 1);
+    const conTexto = cuerpo.filter((l) => l.trim());
+    if (completo && conTexto.length <= 1 && fin + 1 < lineas.length) {
+      if (!titulo && conTexto.length) titulo = sinMarcas(conTexto[0]);
+      ({ cuerpo, fin, completo } = hastaElCierre(lineas, fin + 1));
+    }
+    while (cuerpo.length && !cuerpo[0].trim()) cuerpo.shift();
+    while (cuerpo.length && !cuerpo[cuerpo.length - 1].trim()) cuerpo.pop();
+    // Sin titulo en la linea de apertura: el primer "# ..." o una primera linea corta suelta
+    const primera = cuerpo[0] || '';
+    if (!titulo && /^#\s+/.test(primera)) titulo = sinMarcas(primera);
+    else if (!titulo && primera && primera.length <= 90 && !/^\s*([-*•|>]|\d+[.)])\s/.test(primera) && !/[.:]$/.test(primera)) {
+      titulo = sinMarcas(primera);
+      cuerpo.shift();
+      while (cuerpo.length && !cuerpo[0].trim()) cuerpo.shift();
+    }
+    titulo = titulo || 'Documento';
+    const empiezaConTitulo = /^#\s+/.test(cuerpo[0] || '');
+    const contenido = (empiezaConTitulo ? cuerpo : [`# ${titulo}`, '', ...cuerpo]).join('\n');
+    return { titulo: titulo.slice(0, 120), contenido, fin, completo };
+  }
+
+  // La respuesta entera con cada bloque documento reemplazado por su contenido (para guardarla).
+  function expandirDocumentos(texto) {
+    const lineas = texto.replace(/\r/g, '').split('\n');
+    const salida = [];
+    for (let i = 0; i < lineas.length; i++) {
+      if (!esDocumento(lineas[i])) { salida.push(lineas[i]); continue; }
+      const d = leerDocumento(lineas, i);
+      salida.push('', d.contenido, '');
+      i = d.fin;
+    }
+    return salida.join('\n');
+  }
+
+  // Tabla de Markdown que empieza en lineas[i] (| a | b | y debajo |---|---|): { filas, fin } o null.
+  const celdas = (linea) => linea.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+  const SEPARADOR = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+  function filasDeTabla(lineas, i) {
+    if (!/^\s*\|.*\|/.test(lineas[i] || '') || !SEPARADOR.test(lineas[i + 1] || '')) return null;
+    const filas = [celdas(lineas[i])];
+    let j = i + 2;
+    for (; j < lineas.length && /^\s*\|/.test(lineas[j]); j++) filas.push(celdas(lineas[j]));
+    const ancho = filas[0].length;
+    return { filas: filas.map((f) => Array.from({ length: ancho }, (_, k) => f[k] || '')), fin: j - 1 };
+  }
+
   // Quita las marcas de Markdown (para .txt).
   function textoPlano(texto) {
-    return texto.replace(/\r/g, '').split('\n').map((linea) => {
+    return expandirDocumentos(texto).replace(/\r/g, '').split('\n').map((linea) => {
       if (/^\s*```/.test(linea)) return null;
+      if (SEPARADOR.test(linea) && linea.includes('-')) return null;
+      if (/^\s*\|.*\|\s*$/.test(linea)) return celdas(linea).join('\t');
       return linea.replace(/^#{1,6}\s+/, '').replace(/\*\*([^*\n]+?)\*\*/g, '$1').replace(/(^|[^*])\*([^\s*][^*\n]*)\*/g, '$1$2').replace(/`([^`\n]+)`/g, '$1');
     }).filter((l) => l !== null).join('\r\n');
   }
@@ -93,11 +175,35 @@
   const parrafo = (contenido, propiedades = '') => `<w:p>${propiedades ? `<w:pPr>${propiedades}</w:pPr>` : ''}${contenido}</w:p>`;
   const ESPACIO = '<w:spacing w:after="120" w:line="276" w:lineRule="auto"/>';
 
+  const BORDE = (lado) => `<w:${lado} w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>`; // el orden de los elementos importa: Word rechaza el archivo si no es el del estandar
+  function tablaDocx(filas) {
+    const columnas = filas[0].length;
+    const ancho = Math.floor(9070 / columnas); // ancho util de la hoja A4 con estos margenes
+    const fila = (celdasFila, encabezado) => `<w:tr>${encabezado ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${celdasFila.map((c) =>
+      `<w:tc><w:tcPr><w:tcW w:w="${ancho}" w:type="dxa"/>${encabezado ? '<w:shd w:val="clear" w:color="auto" w:fill="EDEAE3"/>' : ''}</w:tcPr>`
+      + parrafo(corridas(c, encabezado ? { negrita: true } : {}).join('') || corrida(''), '<w:spacing w:before="40" w:after="40"/>') + '</w:tc>').join('')}</w:tr>`;
+    return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(BORDE).join('')}</w:tblBorders>`
+      + `<w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr>`
+      + `<w:tblGrid>${'<w:gridCol w:w="' + ancho + '"/>'.repeat(columnas)}</w:tblGrid>`
+      + filas.map((f, k) => fila(f, k === 0)).join('') + '</w:tbl>' + parrafo('', ESPACIO);
+  }
+
   function cuerpoDocx(texto) {
-    const lineas = texto.replace(/\r/g, '').split('\n');
+    const lineas = expandirDocumentos(texto).replace(/\r/g, '').split('\n');
     const salida = [];
+    let conTitulo = false; // el primer "# ..." del documento va con el estilo Titulo de Word
     for (let i = 0; i < lineas.length; i++) {
       const linea = lineas[i];
+      const tabla = filasDeTabla(lineas, i);
+      if (tabla) {
+        salida.push(tablaDocx(tabla.filas));
+        i = tabla.fin;
+        continue;
+      }
+      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(linea)) {
+        salida.push(parrafo('', '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="BFBFBF"/></w:pBdr><w:spacing w:after="120"/>'));
+        continue;
+      }
       if (/^\s*```/.test(linea)) {
         for (i++; i < lineas.length && !/^\s*```/.test(lineas[i]); i++) {
           salida.push(parrafo(corrida(lineas[i] || ' ', { codigo: true }),
@@ -109,8 +215,10 @@
       if (!linea.trim()) continue;
       const titulo = /^(#{1,6})\s+(.*)$/.exec(linea);
       if (titulo) {
-        const tamano = [36, 30, 26, 24, 22, 22][titulo[1].length - 1];
-        salida.push(parrafo(corridas(titulo[2], { negrita: true, tamano }).join(''), '<w:keepNext/><w:spacing w:before="240" w:after="120"/>'));
+        const nivel = titulo[1].length;
+        const estilo = nivel === 1 && !conTitulo && !salida.length ? 'Title' : `Heading${Math.min(nivel, 3)}`;
+        if (estilo === 'Title') conTitulo = true;
+        salida.push(parrafo(corridas(titulo[2].replace(/\*\*/g, '')).join(''), `<w:pStyle w:val="${estilo}"/>`));
         continue;
       }
       const item = /^\s*(?:([-*•])|(\d+)[.)])\s+(.*)$/.exec(linea);
@@ -122,13 +230,16 @@
       }
       // Lineas seguidas forman un parrafo, con saltos de linea entre ellas (como en el chat)
       const juntas = [linea];
-      while (i + 1 < lineas.length && lineas[i + 1].trim() && !/^\s*(```|#{1,6}\s|[-*•]\s|\d+[.)]\s)/.test(lineas[i + 1])) juntas.push(lineas[++i]);
+      while (i + 1 < lineas.length && lineas[i + 1].trim() && !/^\s*(```|#{1,6}\s|[-*•]\s|\d+[.)]\s|\|)/.test(lineas[i + 1])) juntas.push(lineas[++i]);
       salida.push(parrafo(juntas.map((l) => corridas(l).join('')).join('<w:r><w:br/></w:r>'), ESPACIO));
     }
     return salida.join('');
   }
 
   const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const estiloTitulo = (id, nombre, tamano, color, espacio, nivel) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${nombre}"/>`
+    + `<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${espacio}${nivel}</w:pPr>`
+    + `<w:rPr><w:rFonts w:ascii="Calibri Light" w:hAnsi="Calibri Light" w:cs="Calibri Light"/>${id === 'Title' ? '' : '<w:b/>'}<w:color w:val="${color}"/><w:sz w:val="${tamano}"/><w:szCs w:val="${tamano}"/></w:rPr></w:style>`;
   function partesDocx(texto) {
     return {
       '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`
@@ -141,7 +252,13 @@
       'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
         + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
       'word/styles.xml': `${XML}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`
-        + '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="es-PY"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>',
+        + '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="es-PY"/></w:rPr></w:rPrDefault></w:docDefaults>'
+        + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
+        + estiloTitulo('Title', 'Title', 52, '1F2A44', '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="6" w:color="8C7A5B"/></w:pBdr><w:spacing w:after="240"/>', '')
+        + estiloTitulo('Heading1', 'heading 1', 32, '1F2A44', '<w:spacing w:before="360" w:after="120"/>', '<w:outlineLvl w:val="0"/>')
+        + estiloTitulo('Heading2', 'heading 2', 26, '2E3B55', '<w:spacing w:before="240" w:after="80"/>', '<w:outlineLvl w:val="1"/>')
+        + estiloTitulo('Heading3', 'heading 3', 23, '2E3B55', '<w:spacing w:before="200" w:after="60"/>', '<w:outlineLvl w:val="2"/>')
+        + '</w:styles>',
       'word/document.xml': `${XML}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>`
         + `${cuerpoDocx(texto)}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`,
     };
@@ -208,5 +325,6 @@
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
-  window.Alan.archivos = { extensionDe, limpiarNombre, nombreDeCodigo, nombreDeRespuesta, docx, textoPlano, descargar };
+  window.Alan.archivos = { extensionDe, limpiarNombre, nombreDeCodigo, nombreDeRespuesta, esDocumento, leerDocumento,
+    expandirDocumentos, filasDeTabla, docx, textoPlano, descargar };
 })();

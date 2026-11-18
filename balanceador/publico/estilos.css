@@ -722,6 +722,69 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .bloque-codigo-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bloque-codigo-acciones { display: inline-flex; flex: none; }
 .bloque-codigo-acciones .con-pista:not(:last-child) .boton-icono { border-radius: 0; }
+/* Documento que escribio Alan: una tarjeta en vez del texto */
+.tarjeta-documento {
+  display: flex;
+  align-items: center;
+  max-width: 28rem;
+  overflow: hidden;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--radio);
+  background: var(--superficie-alta);
+  box-shadow: var(--sombra-1);
+}
+.tarjeta-documento-abrir {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--e3);
+  min-width: 0;
+  min-height: 64px;
+  padding: var(--e3) var(--e4);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tarjeta-documento-abrir:hover:not(:disabled) { background: var(--superficie-hundida); }
+.tarjeta-documento-abrir:focus-visible { outline: 2px solid var(--foco); outline-offset: -2px; }
+.tarjeta-documento-abrir:disabled { cursor: default; }
+.tarjeta-documento-icono {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radio);
+  background: var(--acento-lavado);
+  color: var(--acento);
+}
+.tarjeta-documento-icono .icono { width: 22px; height: 22px; }
+.tarjeta-documento-texto { display: flex; flex-direction: column; min-width: 0; }
+.tarjeta-documento-titulo { overflow: hidden; color: var(--tinta); font-weight: var(--peso-fuerte); text-overflow: ellipsis; white-space: nowrap; }
+.tarjeta-documento-meta { color: var(--tinta-tenue); font-size: var(--texto-meta); line-height: var(--interlinea-meta); font-variant-numeric: tabular-nums; }
+.tarjeta-documento > .con-pista { flex: none; align-self: stretch; display: flex; border-left: 1px solid var(--borde); }
+.tarjeta-documento .descargar-documento { height: auto; border-radius: 0; color: var(--tinta-suave); }
+.tarjeta-documento .descargar-documento:disabled { opacity: 0.4; }
+.tarjeta-documento.redactando .tarjeta-documento-icono { color: var(--tinta-tenue); }
+@media (prefers-reduced-motion: no-preference) {
+  .tarjeta-documento.redactando .tarjeta-documento-icono { animation: latir 1.4s ease-in-out infinite; }
+  @keyframes latir { 50% { opacity: 0.45; } }
+}
+/* Tablas en las respuestas y en los documentos */
+.tabla-texto { max-width: 100%; overflow-x: auto; border: 1px solid var(--borde); border-radius: var(--radio); }
+.tabla-texto table { width: 100%; border-collapse: collapse; font-size: var(--texto-secundario); }
+.tabla-texto th, .tabla-texto td { padding: var(--e2) var(--e3); border-bottom: 1px solid var(--borde); text-align: left; vertical-align: top; overflow-wrap: normal; }
+.tabla-texto th { background: var(--superficie-hundida); color: var(--tinta); font-weight: var(--peso-fuerte); white-space: nowrap; }
+.tabla-texto tr:last-child td { border-bottom: 0; }
+.prosa hr { height: 0; border: 0; border-top: 1px solid var(--borde); }
+/* En la vista de hoja (Word y PDF) y al imprimir, los titulos se ven por nivel */
+:is(.archivo-vista-hoja, .impresion) .titulo-1 { font-size: 1.6em; line-height: 1.25; }
+:is(.archivo-vista-hoja, .impresion) .titulo-2 { font-size: 1.25em; }
+:is(.archivo-vista-hoja, .impresion) .titulo-3 { font-size: 1.05em; }
+:is(.archivo-vista-hoja, .impresion) .prosa > .titulo-1:first-child { padding-bottom: var(--e2); border-bottom: 1px solid var(--borde-fuerte); }
 /* Debajo de la respuesta: guardarla como documento y la nota */
 .mensaje-acciones { display: flex; align-items: center; gap: var(--e2); margin-left: calc(-1 * var(--e3)); }
 .mensaje-acciones .mensaje-meta:first-child { margin-left: var(--e3); }
@@ -828,6 +891,9 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .dialogo::backdrop { background: var(--velo); }
 .dialogo h2 { overflow-wrap: anywhere; }
 .dialogo p { margin-top: var(--e2); color: var(--tinta-suave); font-size: var(--texto-secundario); }
+/* El documento de la vista previa no lleva el estilo de los textos del dialogo */
+.dialogo .archivo-vista p { margin-top: 0; color: inherit; font-size: inherit; }
+.dialogo .archivo-vista .prosa > * + * { margin-top: var(--e3); }
 .dialogo .campo-error { color: var(--peligro); }
 .dialogo-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--e3); margin-top: var(--e6); }
 
@@ -955,4 +1021,8 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   .impresion .bloque-codigo-cabecera { color: #444; border-color: #ccc; padding: 2pt 8pt; }
   .impresion pre { white-space: pre-wrap; }
   .impresion h4 { break-after: avoid; }
+  .impresion .tabla-texto { overflow: visible; border-color: #ccc; }
+  .impresion .tabla-texto th { background: #f3f1ec; color: #000; }
+  .impresion .tabla-texto :is(th, td) { border-color: #ccc; }
+  .impresion tr { break-inside: avoid; }
 }

@@ -56,6 +56,15 @@ DOCUMENTOS ADJUNTOS
   documento pesa mas y el balanceo la manda al nodo con mas capacidad libre.
 
 CREAR ARCHIVOS (DESCARGAR LO QUE ESCRIBE ALAN)
+  Documentos (como Claude o Gemini): si el usuario pide un informe, una carta, un plan...,
+  el prompt le pide a Alan escribirlo en un bloque ```documento <titulo> ... ```. El chat
+  no muestra ese texto: muestra una tarjeta con el titulo y el largo ("Redactando..."
+  mientras se escribe), con "Abrir" (vista previa como hoja, con los formatos) y un boton
+  que baja el Word directo. El Word sale con estilos (Titulo, Titulo 1 a 3: se ven en el
+  panel de navegacion de Word), tablas, listas y negrita. El lector acepta las variantes que
+  escriben los modelos (titulo en la linea siguiente, codigo adentro del documento).
+  Las respuestas comunes y el codigo siguen igual. Tablas de Markdown: se ven como tablas
+  en el chat, en la vista previa, en el PDF y en el Word.
   Cada bloque de codigo tiene "Descargar archivo" (se guarda tal cual, con la extension de
   su lenguaje) y cada respuesta tiene "Descargar como documento": Word (.docx), PDF
   (impresion del navegador, "Guardar como PDF"), Markdown (.md) o texto (.txt). Antes de
@@ -63,8 +72,11 @@ CREAR ARCHIVOS (DESCARGAR LO QUE ESCRIBE ALAN)
   Todo pasa en el navegador (publico/js/archivos.js: escritor propio de .docx, un zip
   sin comprimir con el XML minimo de Word). El prompt de Alan (config/alan.json) le pide
   poner el nombre del archivo junto al lenguaje (```python calculadora.py); si no lo pone,
-  se toma uno con esa extension del texto anterior, o "codigo.<ext>". Largo maximo de lo
-  que escribe Alan: maxTokens (700) de config/alan.json.
+  se toma uno con esa extension del texto anterior o de un comentario en la primera linea
+  del codigo (# calculadora.py), o "codigo.<ext>". Largo maximo de lo que escribe Alan:
+  hasta maxTokens (2048) de config/alan.json si entra en el contexto, y nunca menos de
+  reservaRespuesta (700), que es lo que se reserva al recortar el historial o al aceptar
+  un documento adjunto.
 
 USUARIOS DE PRUEBA
   La primera vez que arranca, el balanceador crea tres usuarios con

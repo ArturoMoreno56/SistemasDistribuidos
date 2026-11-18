@@ -2,7 +2,9 @@
 /*
  * Personalidad de Alan (RF-11, RF-12, RF-13).
  *
- * El prompt de sistema, la temperatura y max_tokens salen de config/alan.json. El balanceador
+ * El prompt de sistema, la temperatura y max_tokens salen de config/alan.json.
+ * max_tokens: hasta maxTokens (2048, para que entren los documentos) si cabe en el contexto,
+ * y nunca menos de reservaRespuesta (700), que es lo que se deja libre al recortar el historial. El balanceador
  * los agrega al principio de cada consulta; el navegador nunca los envia ni los puede cambiar.
  */
 
@@ -12,7 +14,8 @@ const cfg = require('../config');
 // preferible mandar un mensaje viejo menos que pasarse del contexto del modelo.
 const estimar = (texto) => Math.ceil(texto.length / 3) + 4;
 const MARGEN_TOKENS = 200;
-const PRESUPUESTO = cfg.contextoPorConsulta - cfg.alan.maxTokens - MARGEN_TOKENS;
+const RESERVA = Math.min(cfg.alan.reservaRespuesta || cfg.alan.maxTokens, cfg.alan.maxTokens);
+const PRESUPUESTO = cfg.contextoPorConsulta - RESERVA - MARGEN_TOKENS;
 const PEDIDO_SIN_TEXTO = 'Resuma el documento adjunto.';
 
 const sistemaPara = (nombreUsuario) => cfg.alan.promptSistema.replaceAll('{nombre}', nombreUsuario);
@@ -62,4 +65,11 @@ function armarMensajes(nombreUsuario, mensajes) {
   ];
 }
 
-module.exports = { armarMensajes, entraEnContexto, maxTokens: cfg.alan.maxTokens, temperatura: cfg.alan.temperatura };
+// Largo maximo de la respuesta para estos mensajes: lo que queda del contexto, entre la reserva
+// y maxTokens. Con un documento adjunto grande queda cerca de la reserva.
+function maxTokensPara(mensajes) {
+  const usados = mensajes.reduce((s, m) => s + estimar(m.content), 0);
+  return Math.max(RESERVA, Math.min(cfg.alan.maxTokens, cfg.contextoPorConsulta - usados - MARGEN_TOKENS));
+}
+
+module.exports = { armarMensajes, entraEnContexto, maxTokensPara, maxTokens: cfg.alan.maxTokens, temperatura: cfg.alan.temperatura };

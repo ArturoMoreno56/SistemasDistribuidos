@@ -117,6 +117,32 @@
       crear('pre', null, crear('code', { texto: codigo })));
   }
 
+  /*
+   * Documento que escribio Alan (bloque ```documento, ver archivos.js): en el chat se ve una
+   * tarjeta con el titulo, no el texto. "Abrir" muestra la vista previa con los formatos para
+   * descargar; el otro boton baja el Word directo. Mientras Alan escribe, dice "Redactando".
+   */
+  const documentoDe = new WeakMap(); // tarjeta -> { titulo, contenido }
+  const contarPalabras = (texto) => (texto.match(/[\p{L}\p{N}]+/gu) || []).length;
+  function tarjetaDocumento(doc, enCurso) {
+    const palabras = contarPalabras(doc.contenido.replace(/^#\s+.*$/m, ''));
+    const redactando = enCurso && !doc.completo;
+    const paginas = Math.max(1, Math.round(palabras / 400));
+    const meta = redactando ? `Redactando… ${palabras} palabras`
+      : `Documento · ${palabras} palabras · ${paginas === 1 ? '1 página' : `unas ${paginas} páginas`}`;
+    const abrir = crear('button', { type: 'button', clase: 'tarjeta-documento-abrir abrir-documento', 'aria-label': `Abrir ${doc.titulo}`, disabled: redactando || null },
+      crear('span', { clase: 'tarjeta-documento-icono', 'aria-hidden': 'true' }, icono(TRAZOS_DOCUMENTO)),
+      crear('span', { clase: 'tarjeta-documento-texto' },
+        crear('span', { clase: 'tarjeta-documento-titulo', texto: doc.titulo }),
+        crear('span', { clase: 'tarjeta-documento-meta', texto: meta })));
+    const word = crear('button', { type: 'button', clase: 'boton boton-discreto boton-icono descargar-documento', 'aria-label': `Descargar ${doc.titulo} en Word`, disabled: redactando || null },
+      icono(TRAZOS_DESCARGAR));
+    const tarjeta = crear('div', { clase: `tarjeta-documento${redactando ? ' redactando' : ''}` },
+      abrir, conPista(word, 'Descargar en Word'));
+    documentoDe.set(tarjeta, doc);
+    return tarjeta;
+  }
+
   // Copia al portapapeles. navigator.clipboard solo existe con HTTPS o en localhost; por
   // Tailscale (http://100.x...) se usa el metodo viejo con un campo de texto oculto.
   async function copiarTexto(texto) {
@@ -158,7 +184,9 @@
     if (ultimo < texto.length) destino.append(texto.slice(ultimo));
   }
 
-  function conFormato(texto) {
+  // opciones.enCurso: Alan todavia esta escribiendo (un documento sin cerrar dice "Redactando").
+  function conFormato(texto, opciones = {}) {
+    const { archivos } = window.Alan;
     const fragmento = document.createDocumentFragment();
     const lineas = texto.replace(/\r/g, '').split('\n');
     let parrafo = []; // lineas del parrafo que se esta juntando
@@ -175,24 +203,52 @@
     };
     for (let i = 0; i < lineas.length; i++) {
       const linea = lineas[i];
+      if (archivos.esDocumento(linea)) {
+        cerrarParrafo();
+        lista = null;
+        const doc = archivos.leerDocumento(lineas, i);
+        fragmento.append(tarjetaDocumento(doc, opciones.enCurso));
+        i = doc.fin;
+        continue;
+      }
       if (/^\s*```/.test(linea)) {
         cerrarParrafo();
         lista = null;
         // ```python calculadora.py: lenguaje y, si Alan lo puso, el nombre del archivo
         const [, lenguaje = '', indicado = ''] = /^\s*```\s*([^\s`]*)\s*([^\s`]*)/.exec(linea) || [];
-        const nombre = window.Alan.archivos.nombreDeCodigo(lenguaje, indicado, lineas.slice(Math.max(0, i - 3), i).join('\n'));
+        const inicio = i;
         const codigo = [];
         for (i++; i < lineas.length && !/^\s*```/.test(lineas[i]); i++) codigo.push(lineas[i]);
+        const nombre = archivos.nombreDeCodigo(lenguaje, indicado, lineas.slice(Math.max(0, inicio - 3), inicio).join('\n'), codigo[0]);
         fragmento.append(bloqueCodigo(lenguaje, codigo.join('\n'), nombre));
         continue;
       }
+      const tabla = archivos.filasDeTabla(lineas, i);
+      if (tabla) {
+        cerrarParrafo();
+        lista = null;
+        const [cabecera, ...filas] = tabla.filas;
+        const celda = (etiqueta, contenido) => { const c = crear(etiqueta); enLinea(contenido, c); return c; };
+        fragmento.append(crear('div', { clase: 'tabla-texto', tabindex: '0', role: 'region', 'aria-label': 'Tabla' },
+          crear('table', null,
+            crear('thead', null, crear('tr', null, ...cabecera.map((c) => celda('th', c)))),
+            crear('tbody', null, ...filas.map((f) => crear('tr', null, ...f.map((c) => celda('td', c))))))));
+        i = tabla.fin;
+        continue;
+      }
+      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(linea)) {
+        cerrarParrafo();
+        lista = null;
+        fragmento.append(crear('hr'));
+        continue;
+      }
       if (!linea.trim()) { cerrarParrafo(); continue; } // una linea en blanco no corta la lista
-      const titulo = /^#{1,6}\s+(.*)$/.exec(linea);
+      const titulo = /^(#{1,6})\s+(.*)$/.exec(linea);
       if (titulo) {
         cerrarParrafo();
         lista = null;
-        const h = crear('h4');
-        enLinea(titulo[1], h);
+        const h = crear('h4', { clase: `titulo-${Math.min(titulo[1].length, 3)}` }); // el nivel se nota en la vista de hoja
+        enLinea(titulo[2], h);
         fragmento.append(h);
         continue;
       }
@@ -285,6 +341,7 @@
   // Respuesta de Alan. Abajo, la nota y el boton para guardarla como documento (se ve cuando
   // la respuesta termino y tiene texto).
   const textoDe = new WeakMap(); // respuesta de Alan (article) -> su texto en Markdown
+  const conDocumento = (texto) => (texto || '').split('\n').some((l) => window.Alan.archivos.esDocumento(l));
   function mensajeAlan(m) {
     const texto = crear('div', { clase: 'prosa' }, conFormato(m.texto || ''));
     const meta = crear('p', { clase: 'mensaje-meta', texto: metaDe(m) });
@@ -292,8 +349,8 @@
     const guardar = crear('button', { type: 'button', clase: 'boton boton-discreto boton-icono descargar-respuesta', 'aria-label': 'Descargar respuesta como documento' },
       icono(TRAZOS_DESCARGAR));
     const acciones = crear('div', { clase: 'mensaje-acciones' }, conPista(guardar, 'Descargar como documento', ''), meta);
-    acciones.hidden = !(m.texto || '').trim() && meta.hidden;
-    guardar.hidden = !(m.texto || '').trim();
+    guardar.hidden = !(m.texto || '').trim() || conDocumento(m.texto);
+    acciones.hidden = guardar.hidden && meta.hidden;
     const raiz = crear('article', { clase: 'mensaje mensaje-alan' },
       crear('h3', { clase: 'mensaje-autor', texto: estado.asistente }), texto, acciones);
     textoDe.set(raiz, m.texto || '');
@@ -570,11 +627,12 @@
     // El texto se redibuja a lo sumo una vez por cuadro, aunque lleguen muchos tokens juntos.
     let texto = '';
     let cuadro = 0;
+    let enCurso = true;
     const pintar = () => {
       cuadro = 0;
       if (!vista.raiz.isConnected) return;
       const pegado = cercaDelFinal();
-      vista.texto.replaceChildren(conFormato(texto));
+      vista.texto.replaceChildren(conFormato(texto, { enCurso }));
       if (pegado) alFinal();
     };
     const alEvento = (evento) => {
@@ -586,6 +644,7 @@
     let resultado;
     try { resultado = await recibir(id, cuerpo, control.signal, alEvento); } catch (e) { resultado = { fallo: e }; }
     cancelAnimationFrame(cuadro);
+    enCurso = false;
     estado.generando = null;
     cargarModelos(); // la disponibilidad puede haber cambiado (por ejemplo, si no habia nodos de ese modelo)
     vista.raiz.classList.remove('escribiendo');
@@ -604,7 +663,7 @@
         vista.meta.textContent = metaDe(mensaje);
         vista.meta.hidden = !vista.meta.textContent;
         textoDe.set(vista.raiz, texto);
-        vista.guardar.hidden = !texto.trim();
+        vista.guardar.hidden = !texto.trim() || conDocumento(texto);
         vista.acciones.hidden = vista.guardar.hidden && vista.meta.hidden;
         ui.titulo.textContent = conversacion.titulo;
       } else {
@@ -888,7 +947,7 @@
     cancelar: $('archivo-cancelar'),
     descargar: $('archivo-descargar'),
     impresion: $('impresion'),
-    actual: null, // { tipo: 'codigo', contenido, lenguaje } o { tipo: 'respuesta', contenido }
+    actual: null, // { tipo: 'codigo', contenido, lenguaje }, { tipo: 'documento', contenido, titulo } o { tipo: 'respuesta', contenido }
     origen: null, // boton que abrio el dialogo, para devolverle el foco
   };
   const EXT_FORMATO = { docx: '.docx', pdf: '.pdf', md: '.md', txt: '.txt' };
@@ -926,11 +985,14 @@
     archivo.error.hidden = true;
     archivo.nombre.removeAttribute('aria-invalid');
     const esCodigo = datos.tipo === 'codigo';
-    archivo.titulo.textContent = esCodigo ? 'Descargar código' : 'Descargar respuesta';
+    archivo.titulo.textContent = esCodigo ? 'Descargar código' : datos.tipo === 'documento' ? datos.titulo : 'Descargar respuesta';
+    if (datos.tipo === 'respuesta') datos.contenido = archivos.expandirDocumentos(datos.contenido);
     archivo.formatos.hidden = esCodigo;
     archivo.ext.hidden = esCodigo;
     archivo.descargar.textContent = 'Descargar archivo';
-    archivo.nombre.value = esCodigo ? datos.nombre : archivos.nombreDeRespuesta(datos.contenido, estado.actual && estado.actual.titulo);
+    archivo.nombre.value = esCodigo ? datos.nombre
+      : datos.tipo === 'documento' ? archivos.limpiarNombre(datos.titulo, 'Documento')
+        : archivos.nombreDeRespuesta(datos.contenido, estado.actual && estado.actual.titulo);
     archivo.vista.scrollTop = 0;
     pintarVistaPrevia();
     archivo.dialogo.showModal();
@@ -984,7 +1046,7 @@
     }
     const formato = formatoElegido();
     const ext = EXT_FORMATO[formato];
-    const base = archivos.limpiarNombre(escrito.toLowerCase().endsWith(ext) ? escrito.slice(0, -ext.length) : escrito, 'Respuesta de Alan');
+    const base = archivos.limpiarNombre(escrito.toLowerCase().endsWith(ext) ? escrito.slice(0, -ext.length) : escrito, a.tipo === 'documento' ? 'Documento' : 'Respuesta de Alan');
     cerrarArchivo();
     if (formato === 'pdf') {
       imprimir(a.contenido, base);
@@ -1002,6 +1064,18 @@
       const bloque = codigo.closest('.bloque-codigo');
       abrirArchivo({ tipo: 'codigo', contenido: bloque.querySelector('pre code').textContent,
         nombre: bloque.dataset.nombre, lenguaje: bloque.dataset.lenguaje }, codigo);
+      return;
+    }
+    const tarjeta = evento.target.closest('.tarjeta-documento');
+    if (tarjeta && documentoDe.has(tarjeta)) {
+      const doc = documentoDe.get(tarjeta);
+      if (evento.target.closest('.descargar-documento')) {
+        const nombre = `${window.Alan.archivos.limpiarNombre(doc.titulo, 'Documento')}.docx`;
+        window.Alan.archivos.descargar(window.Alan.archivos.docx(doc.contenido), nombre);
+        anunciar(`Archivo ${nombre} descargado.`);
+      } else if (evento.target.closest('.abrir-documento')) {
+        abrirArchivo({ tipo: 'documento', contenido: doc.contenido, titulo: doc.titulo }, evento.target.closest('button'));
+      }
       return;
     }
     const respuesta = evento.target.closest('.descargar-respuesta');

@@ -396,7 +396,7 @@ async function principal() {
       assert.match(pedido.messages[0].content, /Eres Alan, el mayordomo/);
       assert.match(pedido.messages[0].content, /señor Arturo/);
       assert.ok(!pedido.messages[0].content.includes('{nombre}'));
-      assert.strictEqual(pedido.max_tokens, 700);
+      assert.strictEqual(pedido.max_tokens, 2048); // mensaje corto: el maximo de config/alan.json
       assert.strictEqual(pedido.temperature, 0.7);
       await chat({ texto: 'buen dia', cookie: sesionAriel });
       assert.match(A.ultimoPedido.messages[0].content, /señor Ariel/);
@@ -469,6 +469,10 @@ async function principal() {
       assert.strictEqual(solo.estadoHttp, 200);
       assert.match(A.ultimoPedido.messages[1].content, /\n\nResuma el documento adjunto\.$/);
       assert.strictEqual((await leerConversacion(solo.conversacion)).cuerpo.titulo, 'acta.pdf');
+      // Un documento grande deja menos lugar para la respuesta, pero nunca menos de la reserva (700)
+      const grande = await chat({ texto: 'resuma', adjunto: { nombre: 'g.txt', texto: 'palabra '.repeat(2400) } });
+      assert.strictEqual(grande.estadoHttp, 200);
+      assert.ok(A.ultimoPedido.max_tokens < 2048 && A.ultimoPedido.max_tokens >= 700, `max_tokens con documento grande: ${A.ultimoPedido.max_tokens}`);
     });
 
     await prueba('documento adjunto: muy largo, vacio o mal formado se rechaza con 400 y no se guarda', async () => {
@@ -565,16 +569,16 @@ async function principal() {
       await reposo();
       A.paralelo = 4;
       await esperar(async () => (await nodoEnEstado('simA')).paralelo === 4, 'simA anuncia 4 slots');
-      // Peso = (prompt de Alan + mensaje) / 4 + 700 de max_tokens: unos 800 para un mensaje corto.
+      // Peso = (prompt de Alan + mensaje) / 4 + 2048 de max_tokens: unos 2200 para un mensaje corto.
       const chica = chat({ tokens: 150 });
       await esperar(async () => (await nodoEnEstado('simA')).activas === 1, 'la consulta chica entra a simA');
-      // Pesada: 1000 tokens mas de historial, unos 1800. En simA queda en (800+1800)/100 = 26; en simB seria 1800/40 = 45.
+      // Pesada: 1000 tokens mas de historial, unos 3200. En simA queda en (2200+3200)/100 = 54; en simB seria 3200/40 = 80.
       const pesada = chat({ tokens: 150, texto: 'x'.repeat(4000) });
       await esperar(async () => (await nodoEnEstado('simA')).activas === 2, 'la consulta pesada entra a simA');
       const a = await nodoEnEstado('simA');
       assert.ok(a.cargaRelativa > 20, `carga relativa de simA: ${a.cargaRelativa}`);
       assert.ok(a.pesoEnProceso > 2400, `peso en proceso de simA: ${a.pesoEnProceso}`);
-      // Liviana: en simA quedaria en (2600+800)/100 = 34; en simB en 800/40 = 20. Va a simB aunque sea mas lento.
+      // Liviana: en simA quedaria en (5400+2200)/100 = 76; en simB en 2200/40 = 55. Va a simB aunque sea mas lento.
       const liviana = await chat({ tokens: 100 });
       assert.strictEqual(liviana.fin.nodo, 'simB');
       assert.strictEqual((await chica).fin.nodo, 'simA');

@@ -2,6 +2,16 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 17/11/2026 (noche) - Documentos como Claude o Gemini
+
+- Pedido de Arturo: que "crear documentos" no sea descargar el texto de la respuesta, sino que Alan cree el documento aparte, como Claude o Gemini.
+- El prompt le pide a Alan escribir los documentos (informes, cartas, planes, actas, CV...) en un bloque ```documento <titulo>```, con una frase antes y una despues. Probado con el 14B: 3 de 3 pedidos de documento con el formato exacto, y las preguntas comunes y el codigo sin bloque. (El 7B no se pudo probar: el nodo de Ariel estaba apagado; el lector acepta las variantes de formato que se vieron en la primera version del prompt.)
+- Chat: el documento se ve como una tarjeta (icono, titulo, palabras y paginas; "Redactando... N palabras" mientras llega). "Abrir" muestra la vista previa como hoja con Word, PDF, Markdown o texto; el otro boton baja el Word directo. Las respuestas con documento no muestran "Descargar como documento" (lo hace la tarjeta).
+- Word: estilos Titulo y Titulo 1 a 3 (panel de navegacion de Word), tablas con encabezado, raya horizontal. Tablas de Markdown tambien en el chat, la vista previa y el PDF. Verificado con python-docx (estilos y celdas); Word por automatizacion no abre en esta PC (se cuelga tambien con archivos de la version anterior).
+- `max_tokens` dinamico: hasta 2048 si entra en el contexto (un informe de 2 paginas no entraba en 700), minimo 700 (`reservaRespuesta`). Cambia el peso de las consultas en el balanceo (todas suben igual) y el limite de la comparacion con la nube. Balanceador 0.7.0, 39 pruebas.
+- Arreglado de paso: en la vista previa los parrafos salian mas chicos y grises que las listas (heredaban el estilo de los textos del dialogo). Nombre de archivo del codigo tambien desde un comentario en la primera linea (`# ordenar.py`), lo que hacia el 14B.
+- Prueba completa: balanceador local + llama-server real (14B) + Edge sin ventana: tarjeta "Redactando" a los 9 s, documento de 326 palabras en 15 s, tabla en la vista previa y en el .docx, sin errores en la consola, sin desborde a 375 px.
+
 ## 17/11/2026 (noche) - Segundo modelo: Alan avanzado (Qwen3 14B)
 
 - `cluster.json` tiene una lista `modelos`: `rapido` (Qwen2.5 7B, el de siempre) y `avanzado` (`bartowski/Qwen_Qwen3-14B-GGUF`, Q4_K_M, 9,0 GB, sha256 verificado). Cada nodo sirve uno: los dos juntos no entran en 16 GB.

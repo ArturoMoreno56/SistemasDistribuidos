@@ -87,9 +87,10 @@ async function enviar(req, res) {
   conversacionModel.guardar(sesion.usuario, conversacion);
 
   const recibida = Date.now();
+  const mensajes = alan.armarMensajes(sesion.nombre, conversacion.mensajes);
   const consulta = {
-    mensajes: alan.armarMensajes(sesion.nombre, conversacion.mensajes),
-    maxTokens: alan.maxTokens,
+    mensajes,
+    maxTokens: alan.maxTokensPara(mensajes),
     temperatura: alan.temperatura,
     modelo: modelo.id,
   };
