@@ -63,9 +63,53 @@ falla() { printf '\n   [ERROR] %s\n\n' "$*" >&2; exit 1; }
 # PowerShell con salida en UTF-8 y sin \r
 pw() { powershell.exe -NoProfile -NonInteractive -Command "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $1" | tr -d '\r'; }
 
+# Descarga con curl. Un archivo grande (el modelo) se baja en PARTES partes a la vez: con una
+# sola conexion Hugging Face puede ir a 0,4 MB/s (9 GB en horas); en 8 partes, unos minutos.
+# Si se corta, se vuelve a ejecutar el script y cada parte sigue donde quedo.
+PARTES=8
+MINIMO_PARTES=${MINIMO_PARTES:-300000000}   # bytes: menos que esto, una sola conexion
 descargar() { # url destino
-  curl -fL --retry 5 --retry-delay 3 -C - --progress-bar -o "$2.part" "$1"
-  mv -f "$2.part" "$2"
+  local url="$1" destino="$2" total i ini fin hecho fallas=0
+  total=$(curl -sIL --max-time 30 "$url" 2>/dev/null | tr -d '\r' \
+          | awk 'tolower($1)=="content-length:"{v=$2} END{print v+0}' || true)
+  total=${total:-0}
+  if (( total < MINIMO_PARTES )); then
+    curl -fL --retry 5 --retry-delay 3 -C - --progress-bar -o "$destino.part" "$url"
+    mv -f "$destino.part" "$destino"
+    return
+  fi
+  echo "   $(( total / 1048576 )) MiB en $PARTES partes a la vez"
+  local pids=()
+  for (( i = 0; i < PARTES; i++ )); do
+    ini=$(( total * i / PARTES )); fin=$(( total * (i + 1) / PARTES - 1 ))
+    (
+      parte="$destino.parte$i"; esperado=$(( fin - ini + 1 ))
+      for intento in 1 2 3 4 5 6 7 8; do
+        hecho=$(stat -c %s "$parte" 2>/dev/null || echo 0)
+        if (( hecho == esperado )); then exit 0; fi
+        if (( hecho > esperado )); then rm -f "$parte"; continue; fi
+        curl -fsL --retry 3 --retry-delay 3 -r "$(( ini + hecho ))-$fin" "$url" >> "$parte" || sleep 3
+      done
+      hecho=$(stat -c %s "$parte" 2>/dev/null || echo 0)
+      (( hecho == esperado ))
+    ) &
+    pids+=($!)
+  done
+  # Avance cada 3 s mientras bajan las partes
+  while [[ -n "$(jobs -r)" ]]; do
+    hecho=0
+    for (( i = 0; i < PARTES; i++ )); do hecho=$(( hecho + $(stat -c %s "$destino.parte$i" 2>/dev/null || echo 0) )); done
+    printf '\r   %3d %%  (%d de %d MiB)   ' $(( hecho * 100 / total )) $(( hecho / 1048576 )) $(( total / 1048576 ))
+    sleep 3
+  done
+  for p in "${pids[@]}"; do wait "$p" || fallas=$(( fallas + 1 )); done
+  printf '\r   100 %%                              \n'
+  (( fallas == 0 )) || falla "La descarga no termino ($fallas partes incompletas). Volver a ejecutar el instalador: sigue donde quedo."
+  : > "$destino.part"
+  for (( i = 0; i < PARTES; i++ )); do cat "$destino.parte$i" >> "$destino.part"; done
+  (( $(stat -c %s "$destino.part") == total )) || { rm -f "$destino.part"; falla "La descarga quedo con otro tamano. Volver a ejecutar el instalador."; }
+  mv -f "$destino.part" "$destino"
+  for (( i = 0; i < PARTES; i++ )); do rm -f "$destino.parte$i"; done
 }
 
 # Borra una carpeta reintentando: el antivirus de Windows puede tener tomados

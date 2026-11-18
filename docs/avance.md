@@ -4,6 +4,12 @@ Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesio
 
 Descripcion completa del proyecto (para armar la documentacion final): `DESCRIPCION_PROYECTO.md` en la raiz.
 
+## 18/11/2026 (noche) - Nodo flexible con un doble clic
+
+- `nodo/INSTALAR-FLEXIBLE.bat` (+ `flexible.ps1`): git pull, cierra el nodo, `instalar-nodo.sh --flexible` y lo vuelve a abrir. Probado de punta a punta en la PC de Arturo: 85,6 y 44,8 t/s medidos, nodo de vuelta en el cluster.
+- `instalar-nodo.sh`: los archivos de mas de 300 MB se bajan en 8 partes a la vez (`curl -r`), con avance y retomando cada parte si se corta. Probado con el zip de llama.cpp: cortado a los 4 s (98 de 147 MiB) y retomado, sha256 identico al original.
+- Para Ariel: `git pull` (o directamente el .bat, que ya hace el pull) y doble clic en `nodo\INSTALAR-FLEXIBLE.bat`.
+
 ## 18/11/2026 (noche) - Frontend ordenado por vista (balanceador 0.12.1)
 
 Pedido de Arturo: ordenar el CSS y el JS de las vistas en carpetas. Los HTML ya no tenian codigo (la politica de contenido no lo permite), pero habia un solo `estilos.css` de 1340 lineas y todo el JS en una carpeta.

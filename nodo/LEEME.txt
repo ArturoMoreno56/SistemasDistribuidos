@@ -25,7 +25,14 @@ PRIMERA VEZ EN UN EQUIPO (sirve igual para el nodo 2, 3, 4...)
   GPU de 15 GB o mas. Para volver al de siempre: bash instalar-nodo.sh --modelo rapido
 
 NODO FLEXIBLE (GPU de 16 GB: los dos modelos, uno a la vez)
-  INSTALAR.bat --flexible      (o: bash instalar-nodo.sh --flexible)
+  Doble clic en  nodo\INSTALAR-FLEXIBLE.bat  y esperar. Hace todo solo:
+    1. git pull (actualiza el proyecto)
+    2. cierra el nodo si esta abierto (hace falta para medir la velocidad)
+    3. instalador con --flexible (descarga el modelo que falte en 8 partes a la vez,
+       lo verifica con sha256, mide los dos modelos y guarda la configuracion)
+    4. vuelve a abrir el nodo
+  Si algo se corta (por ejemplo la descarga), volver a hacer doble clic: sigue donde quedo.
+  A mano: INSTALAR.bat --flexible   (o: bash instalar-nodo.sh --flexible)
   Descarga, verifica y mide todos los modelos de cluster.json que entran en la GPU y los
   guarda en config.json ("modelosFlexibles"). El nodo arranca con Alan rapido y el
   balanceador le pide cargar Alan avanzado cuando alguien lo pide (unos 10 s); sin pedidos

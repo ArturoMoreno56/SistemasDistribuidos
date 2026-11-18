@@ -200,7 +200,9 @@ El instalador es idempotente, se puede volver a ejecutar. Avisa si hay un antivi
 
 El modelo se elige con `--modelo rapido|avanzado`. Para el avanzado se exigen 15 GB de VRAM.
 
-Con `--flexible` el nodo queda **flexible** (sección 6.5):
+Para dejar un nodo **flexible** (sección 6.5) alcanza con un doble clic en `nodo/INSTALAR-FLEXIBLE.bat`, que hace estos pasos solo: actualiza el proyecto (`git pull`), cierra el nodo si está abierto, ejecuta el instalador con `--flexible` y vuelve a abrir el nodo. El instalador baja los archivos grandes en 8 partes a la vez, y si la descarga se corta sigue donde quedó.
+
+Con `--flexible` el instalador:
 - Descarga, verifica y mide todos los modelos de `cluster.json` que entran en su GPU.
 - Los guarda en `config.json` (`modelosFlexibles`) con los slots y la velocidad de cada uno.
 - Arranca con Alan rápido.
