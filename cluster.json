@@ -11,6 +11,7 @@
       "id": "rapido",
       "nombre": "Alan rápido",
       "descripcion": "Qwen2.5 7B",
+      "resumen": "Responde al instante. Para el día a día.",
       "repo": "bartowski/Qwen2.5-7B-Instruct-GGUF",
       "archivo": "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
       "sha256": "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423",
@@ -22,6 +23,7 @@
       "id": "avanzado",
       "nombre": "Alan avanzado",
       "descripcion": "Qwen3 14B",
+      "resumen": "Razona y escribe mejor. Tarda un poco más.",
       "aviso": "Alan avanzado razona y escribe mejor, pero responde más lento y lo atienden menos equipos: si están ocupados o apagados, la respuesta puede demorar o no estar disponible.",
       "repo": "bartowski/Qwen_Qwen3-14B-GGUF",
       "archivo": "Qwen_Qwen3-14B-Q4_K_M.gguf",
@@ -29,7 +31,13 @@
       "tamanoMinimo": 8500000000,
       "vramMinimaMB": 15000,
       "paraleloMaximo": 2,
-      "opcionesConsulta": { "chat_template_kwargs": { "enable_thinking": false }, "top_p": 0.8, "top_k": 20 }
+      "opcionesConsulta": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        },
+        "top_p": 0.8,
+        "top_k": 20
+      }
     }
   ],
   "contextoPorConsulta": 8192,

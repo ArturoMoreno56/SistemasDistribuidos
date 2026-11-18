@@ -50,6 +50,13 @@
     pistaLista: $('pista-lista'),
     titulo: $('titulo-conversacion'),
     eliminar: $('eliminar'),
+    menuOpciones: $('menu-opciones'),
+    opciones: $('opciones-chat'),
+    menuChat: $('menu-chat'),
+    verDocumentos: $('ver-documentos'),
+    dialogoDocumentos: $('dialogo-documentos'),
+    documentosContenido: $('documentos-contenido'),
+    buscar: $('buscar'),
     hilo: $('hilo'),
     mensajes: $('mensajes'),
     formulario: $('formulario'),
@@ -60,6 +67,8 @@
     detener: $('detener'),
     adjuntar: $('adjuntar'),
     modelo: $('modelo'),
+    modeloNombre: $('modelo-nombre'),
+    modeloLista: $('modelo-lista'),
     modeloNota: $('modelo-nota'),
     archivo: $('archivo'),
     adjunto: $('adjunto'),
@@ -122,6 +131,7 @@
    * tarjeta con el titulo, no el texto. "Abrir" muestra la vista previa con los formatos para
    * descargar; el otro boton baja el Word directo. Mientras Alan escribe, dice "Redactando".
    */
+  const PISTA_MENSAJE = document.getElementById('mensaje').placeholder;
   const documentoDe = new WeakMap(); // tarjeta -> { titulo, contenido }
   const contarPalabras = (texto) => (texto.match(/[\p{L}\p{N}]+/gu) || []).length;
   function tarjetaDocumento(doc, enCurso) {
@@ -311,17 +321,86 @@
   let modelos = [{ id: 'rapido', nombre: 'Alan rápido', porDefecto: true, nodos: 1, aviso: '' }];
   const CLAVE_MODELO = 'alan-modelo';
   const modeloPorDefecto = () => (modelos.find((m) => m.porDefecto) || modelos[0]).id;
+  // Selector propio: un boton con el modelo elegido y una lista (role listbox) que se abre
+  // hacia arriba, con el estado de cada modelo (cuantos equipos lo atienden).
+  let modeloElegido = '';
+  let modeloActiva = -1; // opcion marcada con el teclado mientras la lista esta abierta
+  const modeloActual = () => modeloElegido || modeloPorDefecto();
+  const equipos = (n) => (n === 0 ? 'No disponible' : n === 1 ? '1 equipo' : `${n} equipos`);
   function pintarModelos() {
-    const elegido = ui.modelo.value || leerModelo();
-    ui.modelo.replaceChildren(...modelos.map((m) => crear('option', {
-      value: m.id, texto: m.nodos > 0 ? m.nombre : `${m.nombre} (no disponible)`,
-    })));
-    ui.modelo.value = modelos.some((m) => m.id === elegido) ? elegido : modeloPorDefecto();
-    ui.modelo.closest('.con-pista').hidden = modelos.length < 2;
+    const elegido = modeloElegido || leerModelo();
+    modeloElegido = modelos.some((m) => m.id === elegido) ? elegido : modeloPorDefecto();
+    const m = modelos.find((x) => x.id === modeloElegido);
+    ui.modeloNombre.textContent = m.nombre;
+    ui.modelo.dataset.estado = m.nodos > 0 ? 'disponible' : 'no-disponible';
+    ui.modelo.setAttribute('aria-label', `Modelo que responde: ${m.nombre}${m.nodos > 0 ? '' : ' (no disponible)'}`);
+    ui.modelo.closest('.selector-modelo').hidden = modelos.length < 2;
+    ui.modeloLista.replaceChildren(...modelos.map((x) => crear('li', {
+      role: 'option', id: `modelo-opcion-${x.id}`, 'data-id': x.id, 'aria-selected': String(x.id === modeloElegido),
+      clase: `selector-modelo-opcion${x.nodos > 0 ? '' : ' no-disponible'}`,
+    },
+    crear('span', { clase: 'punto-estado', 'aria-hidden': 'true' }),
+    crear('span', { clase: 'selector-modelo-texto' },
+      crear('span', { clase: 'selector-modelo-titulo', texto: x.nombre }),
+      crear('span', { clase: 'selector-modelo-resumen', texto: x.resumen || x.descripcion || '' })),
+    crear('span', { clase: 'selector-modelo-estado', texto: equipos(x.nodos) }))));
+    marcarModeloActiva();
     pintarNotaModelo();
   }
+  function marcarModeloActiva() {
+    const opciones = [...ui.modeloLista.children];
+    opciones.forEach((o, i) => o.classList.toggle('activa', i === modeloActiva));
+    const activa = opciones[modeloActiva];
+    if (activa) ui.modeloLista.setAttribute('aria-activedescendant', activa.id); else ui.modeloLista.removeAttribute('aria-activedescendant');
+  }
+  function abrirModelos(abrir, devolverFoco = true) {
+    if (abrir === !ui.modeloLista.hidden) return;
+    ui.modeloLista.hidden = !abrir;
+    ui.modelo.setAttribute('aria-expanded', String(abrir));
+    if (abrir) {
+      modeloActiva = Math.max(0, modelos.findIndex((m) => m.id === modeloElegido));
+      marcarModeloActiva();
+      ui.modeloLista.focus();
+      cargarModelos();
+    } else if (devolverFoco) ui.modelo.focus();
+  }
+  ui.modelo.addEventListener('click', () => abrirModelos(ui.modeloLista.hidden));
+  ui.modelo.addEventListener('keydown', (evento) => {
+    if (evento.key === 'ArrowUp' || evento.key === 'ArrowDown') { evento.preventDefault(); abrirModelos(true); }
+  });
+  ui.modeloLista.addEventListener('keydown', (evento) => {
+    const n = ui.modeloLista.children.length;
+    if (evento.key === 'ArrowDown' || evento.key === 'ArrowUp') {
+      evento.preventDefault();
+      modeloActiva = (modeloActiva + (evento.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      marcarModeloActiva();
+    } else if (evento.key === 'Home' || evento.key === 'End') {
+      evento.preventDefault();
+      modeloActiva = evento.key === 'Home' ? 0 : n - 1;
+      marcarModeloActiva();
+    } else if (evento.key === 'Enter' || evento.key === ' ') {
+      evento.preventDefault();
+      const opcion = ui.modeloLista.children[modeloActiva];
+      if (opcion) elegirModelo(opcion.dataset.id);
+      abrirModelos(false);
+    } else if (evento.key === 'Escape') {
+      evento.preventDefault();
+      abrirModelos(false);
+    } else if (evento.key === 'Tab') {
+      abrirModelos(false, false);
+    }
+  });
+  ui.modeloLista.addEventListener('click', (evento) => {
+    const opcion = evento.target.closest('[role="option"]');
+    if (!opcion) return;
+    elegirModelo(opcion.dataset.id);
+    abrirModelos(false);
+  });
+  document.addEventListener('pointerdown', (evento) => {
+    if (!ui.modeloLista.hidden && !evento.target.closest('.selector-modelo')) abrirModelos(false, false);
+  });
   function pintarNotaModelo() {
-    const m = modelos.find((x) => x.id === ui.modelo.value);
+    const m = modelos.find((x) => x.id === modeloActual());
     let nota = '';
     if (m && m.nodos === 0) nota = `${m.nombre} no está disponible ahora: ningún equipo que lo atiende está encendido.`;
     else if (m && !m.porDefecto) nota = m.aviso;
@@ -332,9 +411,9 @@
   function leerModelo() { try { return localStorage.getItem(CLAVE_MODELO) || ''; } catch { return ''; } }
   function elegirModelo(id) {
     if (!modelos.some((m) => m.id === id)) return;
-    ui.modelo.value = id;
+    modeloElegido = id;
     try { localStorage.setItem(CLAVE_MODELO, id); } catch { /* sin almacenamiento: dura hasta recargar */ }
-    pintarNotaModelo();
+    pintarModelos();
   }
   async function cargarModelos() {
     try {
@@ -342,7 +421,6 @@
       pintarModelos();
     } catch { /* se queda con la lista anterior; el balanceador valida igual */ }
   }
-  ui.modelo.addEventListener('change', () => elegirModelo(ui.modelo.value));
   ui.modelo.addEventListener('focus', cargarModelos);
   // Al abrir una conversacion, el selector vuelve al modelo que respondio la ultima vez.
   function modeloDeConversacion(c) {
@@ -397,7 +475,7 @@
     detenerSondeo();
     const c = estado.actual;
     ui.titulo.textContent = c ? c.titulo : TITULO_NUEVA;
-    ui.eliminar.hidden = !c;
+    ui.menuOpciones.hidden = !c;
     ui.mensajes.replaceChildren();
     // Al pasar a otra conversacion el hilo aparece; al redibujar la misma, no.
     const clave = c ? c.id : 'nueva';
@@ -536,6 +614,7 @@
 
   function quitarAdjunto() {
     estado.leyendo++; // deja sin efecto una lectura que siga en curso
+    ui.mensaje.placeholder = PISTA_MENSAJE; // la de "Editar con Alan" dura lo que dura el adjunto
     estado.adjunto = null;
     estado.leyendoNombre = null;
     pintarAdjunto();
@@ -613,7 +692,7 @@
       return;
     }
     const id = conversacion.id;
-    cuerpo = { ...cuerpo, modelo: ui.modelo.value || modeloPorDefecto() };
+    cuerpo = { ...cuerpo, modelo: modeloActual() };
     const control = new AbortController();
     estado.generando = { id, control };
     conversacion.enCurso = false;
@@ -720,6 +799,42 @@
   const cuantos = (n) => (n === 0 ? 'Sin mensajes' : n === 1 ? '1 mensaje' : `${n} mensajes`);
   const metaDeFila = (resumen) => `${fechaCorta(resumen.actualizada)} · ${cuantos(resumen.mensajes)}`;
 
+  /*
+   * Buscador: con 2 letras o mas pregunta al balanceador (titulos y texto de los mensajes) y la
+   * lista muestra solo las que coinciden, con un trozo del mensaje encontrado.
+   */
+  let busqueda = null; // { q, fragmentos: Map(id -> fragmento) } o null
+  let pedidoBusqueda = 0;
+  let esperaBusqueda = 0;
+  ui.buscar.addEventListener('input', () => {
+    clearTimeout(esperaBusqueda);
+    esperaBusqueda = setTimeout(buscarConversaciones, 250);
+  });
+  ui.buscar.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Escape' && ui.buscar.value) { evento.preventDefault(); limpiarBusqueda(); }
+  });
+  function limpiarBusqueda() {
+    ui.buscar.value = '';
+    busqueda = null;
+    pintarLista();
+    ui.buscar.focus();
+  }
+  async function buscarConversaciones() {
+    const q = ui.buscar.value.trim();
+    const numero = ++pedidoBusqueda;
+    if (q.length < 2) {
+      if (busqueda) { busqueda = null; pintarLista(); }
+      return;
+    }
+    try {
+      const { resultados } = await api(`/api/conversaciones/buscar?q=${encodeURIComponent(q)}`);
+      if (numero !== pedidoBusqueda) return; // llego tarde: ya se escribio otra cosa
+      busqueda = { q, fragmentos: new Map(resultados.map((r) => [r.id, r.fragmento])) };
+      pintarLista();
+      anunciar(resultados.length === 0 ? 'Ninguna conversación coincide.' : resultados.length === 1 ? '1 conversación coincide.' : `${resultados.length} conversaciones coinciden.`);
+    } catch { /* sin conexion: la lista queda como estaba */ }
+  }
+
   function pintarLista() {
     const enfocada = document.activeElement && document.activeElement.classList.contains('fila')
       ? document.activeElement.dataset.id : null;
@@ -731,19 +846,29 @@
         crear('p', { texto: `Envíe su primer mensaje para empezar a conversar con ${estado.asistente}.` })));
       return;
     }
+    const visibles = busqueda ? estado.conversaciones.filter((c) => busqueda.fragmentos.has(c.id)) : estado.conversaciones;
+    if (busqueda && visibles.length === 0) {
+      const limpiar = crear('button', { type: 'button', clase: 'boton boton-secundario', texto: 'Limpiar búsqueda' });
+      limpiar.addEventListener('click', limpiarBusqueda);
+      ui.lista.append(crear('li', { clase: 'lista-vacia' },
+        crear('h2', { texto: `Nada coincide con «${busqueda.q}»` }),
+        crear('p', { texto: 'Pruebe con otra palabra. Se busca en los títulos y en el texto de los mensajes.' }), limpiar));
+      return;
+    }
     // Una sola fila entra en el orden del tabulador; entre filas se pasa con las flechas.
     const actual = idActual();
-    const conTab = estado.conversaciones.some((c) => c.id === actual) ? actual : estado.conversaciones[0].id;
+    const conTab = visibles.some((c) => c.id === actual) ? actual : visibles[0].id;
     // La primera vez las filas aparecen una tras otra; despues solo se anima la que es nueva.
     const inicial = filasPintadas === null;
     ui.lista.classList.toggle('lista-inicial', inicial);
-    estado.conversaciones.forEach((c, i) => {
+    visibles.forEach((c, i) => {
       const fila = crear('button', {
         type: 'button', clase: 'fila', 'data-id': c.id,
         'aria-current': c.id === actual ? 'true' : null, tabindex: c.id === conTab ? '0' : '-1',
       },
       crear('span', { clase: 'fila-titulo', texto: c.titulo }),
-      crear('span', { clase: 'fila-meta', texto: metaDeFila(c) }));
+      crear('span', { clase: 'fila-meta', texto: metaDeFila(c) }),
+      busqueda && busqueda.fragmentos.get(c.id) ? crear('span', { clase: 'fila-fragmento', texto: busqueda.fragmentos.get(c.id) }) : null);
       if (inicial) fila.style.setProperty('--i', String(i));
       else if (!filasPintadas.has(c.id)) fila.classList.add('entra');
       ui.lista.append(crear('li', null, fila));
@@ -828,7 +953,7 @@
       if (e.codigo === 'no_encontrada') { quitarDeLista(id); irA(null, true); return; }
       estado.actual = null;
       ui.titulo.textContent = 'No se pudo abrir la conversación';
-      ui.eliminar.hidden = true;
+      ui.menuOpciones.hidden = true;
       ui.mensajes.replaceChildren(aviso(e.message, 'Reintentar apertura', () => abrir(id)));
     }
   }
@@ -1308,7 +1433,130 @@
     if (!ANGOSTO.matches) irA(destino.dataset.id, true);
   });
 
-  ui.eliminar.addEventListener('click', pedirEliminar);
+  /*
+   * Menu "Opciones" de la conversacion (patron de menu: flechas, Escape, foco de vuelta al boton).
+   */
+  const itemsMenu = () => [...ui.menuChat.querySelectorAll('[role="menuitem"]')];
+  function abrirMenuChat(abrir, devolverFoco = true) {
+    if (abrir === !ui.menuChat.hidden) return;
+    ui.menuChat.hidden = !abrir;
+    ui.opciones.setAttribute('aria-expanded', String(abrir));
+    if (abrir) itemsMenu()[0].focus();
+    else if (devolverFoco) ui.opciones.focus();
+  }
+  ui.opciones.addEventListener('click', () => abrirMenuChat(ui.menuChat.hidden));
+  ui.opciones.addEventListener('keydown', (evento) => {
+    if (evento.key === 'ArrowDown') { evento.preventDefault(); abrirMenuChat(true); }
+  });
+  ui.menuChat.addEventListener('keydown', (evento) => {
+    const items = itemsMenu();
+    const i = items.indexOf(document.activeElement);
+    if (evento.key === 'ArrowDown' || evento.key === 'ArrowUp') {
+      evento.preventDefault();
+      items[(i + (evento.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    } else if (evento.key === 'Escape') {
+      evento.preventDefault();
+      abrirMenuChat(false);
+    } else if (evento.key === 'Tab') abrirMenuChat(false, false);
+  });
+  document.addEventListener('pointerdown', (evento) => {
+    if (!ui.menuChat.hidden && !evento.target.closest('.menu-opciones')) abrirMenuChat(false, false);
+  });
+  ui.eliminar.addEventListener('click', () => { abrirMenuChat(false); pedirEliminar(); });
+  ui.verDocumentos.addEventListener('click', () => { abrirMenuChat(false); verDocumentos(); });
+
+  /*
+   * Documentos de la conversacion: los que creo Alan (bloques documento de sus respuestas) y
+   * los que mando el usuario (adjuntos; el texto se pide al balanceador al abrirlos).
+   * Cada uno se puede abrir (vista previa y descarga) o "Editar con Alan": queda adjunto en
+   * la caja del mensaje para pedir los cambios.
+   */
+  function documentosDe(c) {
+    const { archivos } = window.Alan;
+    const creados = [];
+    const enviados = [];
+    c.mensajes.forEach((m, orden) => {
+      if (m.rol === 'usuario' && m.adjunto) enviados.push({ orden, nombre: m.adjunto.nombre, caracteres: m.adjunto.caracteres });
+      if (m.rol !== 'asistente' || !m.texto) return;
+      const lineas = m.texto.replace(/\r/g, '').split('\n');
+      for (let i = 0; i < lineas.length; i++) {
+        if (!archivos.esDocumento(lineas[i])) continue;
+        const d = archivos.leerDocumento(lineas, i);
+        creados.push({ titulo: d.titulo, contenido: d.contenido });
+        i = d.fin;
+      }
+    });
+    return { creados: creados.reverse(), enviados: enviados.reverse() };
+  }
+  function filaDocumento(titulo, meta, abrir, editar) {
+    const botonAbrir = crear('button', { type: 'button', clase: 'boton boton-secundario', texto: 'Abrir' });
+    const botonEditar = crear('button', { type: 'button', clase: 'boton boton-discreto', texto: 'Editar con Alan' });
+    botonAbrir.addEventListener('click', abrir);
+    botonEditar.addEventListener('click', editar);
+    return crear('li', { clase: 'documento-fila' },
+      crear('span', { clase: 'tarjeta-documento-icono', 'aria-hidden': 'true' }, icono(TRAZOS_DOCUMENTO)),
+      crear('span', { clase: 'documento-fila-texto' },
+        crear('span', { clase: 'tarjeta-documento-titulo', texto: titulo }),
+        crear('span', { clase: 'tarjeta-documento-meta', texto: meta })),
+      crear('span', { clase: 'documento-fila-acciones' }, botonAbrir, botonEditar));
+  }
+  // Deja el documento adjunto en la caja del mensaje, listo para pedir cambios.
+  function editarConAlan(nombre, texto) {
+    ui.dialogoDocumentos.close();
+    if (estado.generando) { anunciar('Espere a que Alan termine la respuesta en curso.'); return; }
+    estado.leyendo++;
+    estado.leyendoNombre = null;
+    estado.adjunto = { nombre, texto };
+    pintarAdjunto();
+    ui.mensaje.placeholder = 'Diga qué cambiar del documento (por ejemplo: hazlo más formal y agrega una conclusión)';
+    ui.mensaje.focus();
+    anunciar(`«${nombre}» quedó adjunto. Escriba qué cambiar y envíe el mensaje.`);
+  }
+  async function leerEnviado(c, doc) {
+    try { return await api(`/api/conversaciones/${c.id}/adjuntos/${doc.orden}`); } catch (e) {
+      anunciar(e.message || 'No se pudo leer el documento.');
+      return null;
+    }
+  }
+  function verDocumentos() {
+    const c = estado.actual;
+    if (!c) return;
+    const { creados, enviados } = documentosDe(c);
+    const grupos = [];
+    const nombreMd = (titulo) => `${window.Alan.archivos.limpiarNombre(titulo, 'Documento')}.md`;
+    if (creados.length) {
+      grupos.push(crear('section', { clase: 'documentos-grupo' }, crear('h3', { texto: `Creados por ${estado.asistente}` }),
+        crear('ul', { clase: 'documentos-lista' }, ...creados.map((d) => filaDocumento(d.titulo,
+          `${contarPalabras(d.contenido.replace(/^#\s+.*$/m, ''))} palabras`,
+          () => { ui.dialogoDocumentos.close(); abrirArchivo({ tipo: 'documento', contenido: d.contenido, titulo: d.titulo }, ui.opciones); },
+          () => editarConAlan(nombreMd(d.titulo), d.contenido))))));
+    }
+    if (enviados.length) {
+      grupos.push(crear('section', { clase: 'documentos-grupo' }, crear('h3', { texto: 'Enviados por usted' }),
+        crear('ul', { clase: 'documentos-lista' }, ...enviados.map((d) => filaDocumento(d.nombre,
+          d.caracteres ? `${miles(d.caracteres)} caracteres` : 'Documento adjunto',
+          async () => {
+            const leido = await leerEnviado(c, d);
+            if (!leido) return;
+            ui.dialogoDocumentos.close();
+            const titulo = leido.nombre.replace(/\.[a-z0-9]+$/i, '');
+            abrirArchivo({ tipo: 'documento', contenido: `# ${titulo}\n\n${leido.texto}`, titulo }, ui.opciones);
+          },
+          async () => {
+            const leido = await leerEnviado(c, d);
+            if (leido) editarConAlan(leido.nombre, leido.texto);
+          })))));
+    }
+    if (!grupos.length) {
+      grupos.push(crear('p', { clase: 'documentos-vacio', texto: `Todavía no hay documentos en esta conversación. Pídale uno a ${estado.asistente} (por ejemplo: «Hazme un informe sobre…») o adjunte uno con el clip para que lo lea o lo edite.` }));
+    }
+    ui.documentosContenido.replaceChildren(...grupos);
+    ui.dialogoDocumentos.showModal();
+  }
+  $('documentos-cerrar').addEventListener('click', () => ui.dialogoDocumentos.close());
+  ui.dialogoDocumentos.addEventListener('click', (evento) => {
+    if (evento.target === ui.dialogoDocumentos) ui.dialogoDocumentos.close();
+  });
   ui.dialogoCancelar.addEventListener('click', () => ui.dialogo.close());
   ui.dialogoConfirmar.addEventListener('click', confirmarEliminar);
   // Un clic fuera del cuadro equivale a Cancelar.

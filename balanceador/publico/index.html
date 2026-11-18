@@ -6,6 +6,7 @@
   <title>Alan · Chat</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/estilos.css">
+  <script src="/js/tema.js"></script>
 </head>
 <body class="pagina-chat" data-vista="lista">
   <a class="saltar" href="#mensaje">Saltar al mensaje</a>
@@ -21,6 +22,19 @@
         <a href="/consumo">Consumo</a>
       </nav>
       <div class="barra-sesion">
+        <span class="con-pista">
+          <button type="button" class="boton boton-discreto boton-icono" id="cambiar-tema" aria-label="Usar tema oscuro">
+            <svg class="icono icono-luna" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                 stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M16.25 11.6A6.5 6.5 0 0 1 8.4 3.75a6.5 6.5 0 1 0 7.85 7.85z"/>
+            </svg>
+            <svg class="icono icono-sol" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                 stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false">
+              <circle cx="10" cy="10" r="3.25"/><path d="M10 2.75v1.5M10 15.75v1.5M2.75 10h1.5M15.75 10h1.5M4.87 4.87l1.06 1.06M14.07 14.07l1.06 1.06M4.87 15.13l1.06-1.06M14.07 5.93l1.06-1.06"/>
+            </svg>
+          </button>
+          <span class="pista pista-derecha" id="pista-tema" aria-hidden="true">Tema oscuro</span>
+        </span>
         <span id="usuario-nombre"></span>
         <button type="button" class="boton boton-secundario" id="cerrar-sesion">Cerrar sesión</button>
       </div>
@@ -32,6 +46,13 @@
       <div class="lista-cabecera">
         <h1 id="titulo-lista">Conversaciones</h1>
         <button type="button" class="boton boton-primario" id="crear">Crear conversación</button>
+        <div class="buscador" role="search">
+          <svg class="icono" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+               stroke-width="1.75" stroke-linecap="round" aria-hidden="true" focusable="false">
+            <circle cx="8.75" cy="8.75" r="5"/><path d="M12.5 12.5l4 4"/>
+          </svg>
+          <input type="search" id="buscar" placeholder="Buscar en las conversaciones" autocomplete="off" aria-label="Buscar en las conversaciones">
+        </div>
       </div>
       <ul class="lista" id="lista" aria-labelledby="titulo-lista" aria-busy="true"></ul>
     </section>
@@ -51,7 +72,28 @@
           <span class="pista" id="pista-lista" aria-hidden="true">Ocultar conversaciones</span>
         </span>
         <h2 id="titulo-conversacion" tabindex="-1">Conversación nueva</h2>
-        <button type="button" class="boton boton-discreto" id="eliminar" hidden>Eliminar conversación</button>
+        <div class="menu-opciones" id="menu-opciones" hidden>
+          <button type="button" class="boton boton-discreto" id="opciones-chat" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-chat">Opciones</button>
+          <ul class="menu-lista" id="menu-chat" role="menu" aria-labelledby="opciones-chat" hidden>
+            <li role="none">
+              <button type="button" role="menuitem" id="ver-documentos" tabindex="-1">
+                <svg class="icono" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                     stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M5.75 2.75h5.5l3 3v11.5h-8.5z"/><path d="M11.25 2.75v3h3"/><path d="M8 10.25h4M8 13.25h4"/>
+                </svg>Documentos de este chat
+              </button>
+            </li>
+            <li role="none" class="menu-separador"></li>
+            <li role="none">
+              <button type="button" role="menuitem" class="menu-peligro" id="eliminar" tabindex="-1">
+                <svg class="icono" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                     stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M4.25 5.75h11.5M8.25 5.75v-2h3.5v2M5.75 5.75l.75 10.5h7l.75-10.5"/>
+                </svg>Eliminar conversación
+              </button>
+            </li>
+          </ul>
+        </div>
       </div>
 
       <div class="hilo" id="hilo" tabindex="0" role="region" aria-label="Mensajes de la conversación">
@@ -98,12 +140,18 @@
                 <span class="pista pista-arriba" aria-hidden="true">Adjuntar documento (PDF, Word, texto o código)</span>
               </span>
               <!-- Modelo que responde: cada nodo sirve uno (cluster.json "modelos") -->
-              <span class="con-pista">
-                <select id="modelo" class="selector-modelo" aria-label="Modelo que responde" aria-describedby="modelo-nota">
-                  <option value="rapido">Alan rápido</option>
-                </select>
-                <span class="pista pista-arriba" aria-hidden="true">Elegir modelo</span>
-              </span>
+              <div class="selector-modelo" id="selector-modelo">
+                <button type="button" class="selector-modelo-boton" id="modelo" aria-haspopup="listbox" aria-expanded="false"
+                        aria-controls="modelo-lista" aria-describedby="modelo-nota" aria-label="Modelo que responde: Alan rápido">
+                  <span class="punto-estado" aria-hidden="true"></span>
+                  <span id="modelo-nombre">Alan rápido</span>
+                  <svg class="icono" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                       stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M5.75 12.25L10 8l4.25 4.25"/>
+                  </svg>
+                </button>
+                <ul class="selector-modelo-lista" id="modelo-lista" role="listbox" aria-label="Modelo que responde" tabindex="-1" hidden></ul>
+              </div>
               </div>
               <span class="con-pista caja-enviar">
                 <button type="submit" class="boton boton-primario boton-icono" id="enviar" aria-label="Enviar mensaje">
@@ -149,6 +197,15 @@
     <div class="dialogo-acciones">
       <button type="button" class="boton boton-secundario" id="dialogo-cancelar">Cancelar</button>
       <button type="button" class="boton boton-peligro" id="dialogo-confirmar">Eliminar conversación</button>
+    </div>
+  </dialog>
+
+  <!-- Documentos de la conversacion: los que creo Alan y los que mando el usuario -->
+  <dialog class="dialogo dialogo-documentos" id="dialogo-documentos" aria-labelledby="documentos-titulo">
+    <h2 id="documentos-titulo">Documentos de este chat</h2>
+    <div id="documentos-contenido"></div>
+    <div class="dialogo-acciones">
+      <button type="button" class="boton boton-secundario" id="documentos-cerrar">Cerrar</button>
     </div>
   </dialog>
 

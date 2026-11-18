@@ -97,7 +97,7 @@ function modelos(req, res) {
     modelos: cfg.modelos.map((m, i) => {
       const nodos = disponibles.filter((n) => n.info.modeloId === m.id);
       return {
-        id: m.id, nombre: m.nombre, descripcion: m.descripcion, aviso: m.aviso, porDefecto: i === 0,
+        id: m.id, nombre: m.nombre, descripcion: m.descripcion, resumen: m.resumen, aviso: m.aviso, porDefecto: i === 0,
         nodos: nodos.length,
         slots: nodos.reduce((s, n) => s + n.info.paralelo, 0),
       };

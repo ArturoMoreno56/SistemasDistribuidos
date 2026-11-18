@@ -17,6 +17,34 @@ function listar(req, res) {
   res.json({ conversaciones: conversacionModel.listar(req.sesion.usuario) });
 }
 
+// GET /api/conversaciones/buscar?q=texto -> { resultados: [{ id, fragmento }] }
+// fragmento: un trozo del mensaje que coincide, alrededor de lo buscado.
+function buscar(req, res) {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+  if (q.length < 2) { res.json({ resultados: [] }); return; }
+  const resultados = conversacionModel.buscar(req.sesion.usuario, q).map((r) => {
+    if (!r.fragmento) return r;
+    const texto = r.fragmento.replace(/\s+/g, ' ');
+    const i = texto.toLowerCase().indexOf(q.toLowerCase());
+    const desde = Math.max(0, i - 40);
+    const trozo = texto.slice(desde, desde + 120);
+    return { id: r.id, fragmento: `${desde > 0 ? '…' : ''}${trozo}${desde + 120 < texto.length ? '…' : ''}` };
+  });
+  res.json({ resultados });
+}
+
+// GET /api/conversaciones/:id/adjuntos/:orden -> { nombre, texto } del documento que mando el
+// usuario en ese mensaje (orden = posicion del mensaje). La conversacion no manda el texto.
+function adjunto(req, res) {
+  const conversacion = conversacionModel.leer(req.sesion.usuario, req.params.id);
+  if (!conversacion) throw noEncontrada();
+  const mensaje = conversacion.mensajes[Number(req.params.orden)];
+  if (!/^\d+$/.test(req.params.orden) || !mensaje || !mensaje.adjunto || typeof mensaje.adjunto.texto !== 'string') {
+    throw new ErrorHttp(404, 'sin_adjunto', 'Ese documento ya no está en la conversación.');
+  }
+  res.json({ nombre: mensaje.adjunto.nombre, texto: mensaje.adjunto.texto });
+}
+
 // POST /api/conversaciones -> conversacion vacia
 function crear(req, res) {
   res.status(201).json(conversacionModel.crear(req.sesion.usuario));
@@ -38,4 +66,4 @@ function eliminar(req, res) {
   res.json({ ok: true });
 }
 
-module.exports = { listar, crear, leer, eliminar };
+module.exports = { listar, buscar, crear, leer, adjunto, eliminar };

@@ -88,9 +88,43 @@ window.Alan = (() => {
       crear('span', { texto: 'Alan se actualizó. Recargue la página para usar la versión nueva.' }), recargar));
   }
 
+  // ---------- Tema claro u oscuro ----------
+  // tema.js ya puso el elegido antes de pintar. Aca: el boton de la barra, y el aviso
+  // "alan-tema" para lo que dibuja con colores propios (los graficos de Nodos).
+  const OSCURO_SISTEMA = window.matchMedia('(prefers-color-scheme: dark)');
+  const temaEfectivo = () => document.documentElement.dataset.tema || (OSCURO_SISTEMA.matches ? 'oscuro' : 'claro');
+  function pintarBotonTema() {
+    const efectivo = temaEfectivo();
+    document.documentElement.dataset.temaEfectivo = efectivo;
+    const boton = $('cambiar-tema');
+    if (!boton) return;
+    const texto = efectivo === 'oscuro' ? 'Usar tema claro' : 'Usar tema oscuro';
+    boton.setAttribute('aria-label', texto);
+    const pista = $('pista-tema');
+    if (pista) pista.textContent = efectivo === 'oscuro' ? 'Tema claro' : 'Tema oscuro';
+  }
+  // tema: 'claro', 'oscuro' o 'sistema'
+  function elegirTema(tema) {
+    if (tema === 'claro' || tema === 'oscuro') document.documentElement.dataset.tema = tema;
+    else delete document.documentElement.dataset.tema;
+    try {
+      if (tema === 'claro' || tema === 'oscuro') localStorage.setItem('alan-tema', tema); else localStorage.removeItem('alan-tema');
+    } catch { /* sin almacenamiento: dura hasta recargar */ }
+    pintarBotonTema();
+    window.dispatchEvent(new Event('alan-tema'));
+  }
+  const temaElegido = () => document.documentElement.dataset.tema || 'sistema';
+  OSCURO_SISTEMA.addEventListener('change', () => {
+    pintarBotonTema();
+    if (!document.documentElement.dataset.tema) window.dispatchEvent(new Event('alan-tema'));
+  });
+  pintarBotonTema();
+
   // ---------- Barra superior ----------
   // Pide la sesion, muestra el nombre del usuario y conecta el menu y "Cerrar sesion".
   async function iniciarPagina() {
+    const botonTema = $('cambiar-tema');
+    if (botonTema) botonTema.addEventListener('click', () => elegirTema(temaEfectivo() === 'oscuro' ? 'claro' : 'oscuro'));
     const menu = $('boton-menu');
     const plegable = $('navegacion');
     const abrirMenu = (abierto) => {
@@ -213,6 +247,5 @@ window.Alan = (() => {
   return {
     $, crear, api, errorDe, ErrorApi, SIN_CONEXION, iniciarPagina,
     NO_DISPONIBLE, numero, conUnidad, compacto, segundos, hora, fechaCorta, fechaYHora,
-    gpuCorta, nombreNodo, claseSerie, colorSerie, leerVariable, claveNodo, estado,
-  };
+    gpuCorta, nombreNodo, claseSerie, colorSerie, leerVariable, claveNodo, estado, elegirTema, temaElegido };
 })();

@@ -631,7 +631,7 @@
   });
 
   // Si cambia entre claro y oscuro, los graficos toman los colores nuevos.
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  window.addEventListener('alan-tema', () => {
     crearGraficos();
     if (datos.ultimo) pintarGraficos();
   });

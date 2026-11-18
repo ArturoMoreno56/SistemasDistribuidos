@@ -479,6 +479,26 @@ async function principal() {
       assert.ok(A.ultimoPedido.max_tokens < 2048 && A.ultimoPedido.max_tokens >= 700, `max_tokens con documento grande: ${A.ultimoPedido.max_tokens}`);
     });
 
+    await prueba('buscar conversaciones (titulo y mensajes, solo las propias) y leer un documento enviado', async () => {
+      const uno = await chat({ texto: 'Consulta sobre el ferrocarril de Asuncion' });
+      await chat({ texto: 'ferrocarril de Ariel', cookie: sesionAriel });
+      const r = await api('/api/conversaciones/buscar?q=ferroCARRIL');
+      assert.strictEqual(r.estadoHttp, 200);
+      const ids = r.cuerpo.resultados.map((x) => x.id);
+      assert.ok(ids.includes(uno.conversacion), 'encuentra la propia');
+      const deAriel = (await api('/api/conversaciones', { cookie: sesionAriel })).cuerpo.conversaciones.map((c) => c.id);
+      assert.ok(!ids.some((id) => deAriel.includes(id)), 'no encuentra las de otro usuario');
+      assert.match(r.cuerpo.resultados.find((x) => x.id === uno.conversacion).fragmento, /ferrocarril/i);
+      assert.deepStrictEqual((await api('/api/conversaciones/buscar?q=%25%25')).cuerpo.resultados, [], '%% no es comodin');
+      assert.deepStrictEqual((await api('/api/conversaciones/buscar?q=a')).cuerpo.resultados, [], 'muy corta: nada');
+      // Documento enviado: el texto completo solo por su ruta, y solo para el duenio
+      const conDoc = await chat({ texto: 'resuma', adjunto: { nombre: 'nota.txt', texto: 'Texto completo del documento.' } });
+      const leido = await api(`/api/conversaciones/${conDoc.conversacion}/adjuntos/0`);
+      assert.deepStrictEqual(leido.cuerpo, { nombre: 'nota.txt', texto: 'Texto completo del documento.' });
+      assert.strictEqual((await api(`/api/conversaciones/${conDoc.conversacion}/adjuntos/1`)).estadoHttp, 404, 'la respuesta no tiene documento');
+      assert.strictEqual((await api(`/api/conversaciones/${conDoc.conversacion}/adjuntos/0`, { cookie: sesionAriel })).estadoHttp, 404, 'otro usuario no lo ve');
+    });
+
     await prueba('documento adjunto: muy largo, vacio o mal formado se rechaza con 400 y no se guarda', async () => {
       const id = await crearConversacion(sesionArturo);
       const largo = await chat({ conversacion: id, texto: 'resumen', adjunto: { nombre: 'libro.pdf', texto: 'palabra '.repeat(Math.ceil(MAX_ADJUNTO / 8) + 100) } });

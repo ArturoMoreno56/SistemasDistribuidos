@@ -55,6 +55,24 @@ function listar(usuario) {
     .map((f) => ({ id: f.id, titulo: f.titulo, creada: f.creada, actualizada: f.actualizada, mensajes: f.mensajes }));
 }
 
+/*
+ * Busca en las conversaciones del usuario: titulo o texto de algun mensaje (sin distinguir
+ * mayusculas; los acentos si cuentan). Devuelve [{ id, fragmento }] (fragmento: el texto del
+ * primer mensaje que coincide, o null si coincidio el titulo), la mas reciente primero.
+ */
+function buscar(usuario, consulta) {
+  // "!" escapa los comodines de LIKE (% y _) que escriba el usuario
+  const patron = `%${consulta.replace(/[!%_]/g, (c) => `!${c}`)}%`;
+  return sql(`
+    SELECT c.id,
+           (SELECT m.texto FROM mensajes m WHERE m.conversacion = c.id AND m.texto LIKE ? ESCAPE '!' ORDER BY m.orden LIMIT 1) AS fragmento
+    FROM conversaciones c
+    WHERE c.usuario = ? AND (c.titulo LIKE ? ESCAPE '!'
+      OR EXISTS (SELECT 1 FROM mensajes m WHERE m.conversacion = c.id AND m.texto LIKE ? ESCAPE '!'))
+    ORDER BY c.actualizada DESC LIMIT 100`).all(patron, usuario, patron, patron)
+    .map((f) => ({ id: f.id, fragmento: f.fragmento }));
+}
+
 function escribirMensajes(id, mensajes) {
   const escribir = sql(`
     INSERT INTO mensajes (conversacion, orden, rol, texto, fecha, datos) VALUES (?, ?, ?, ?, ?, ?)
@@ -102,4 +120,4 @@ function eliminar(usuario, id) {
   return sql('DELETE FROM conversaciones WHERE id = ? AND usuario = ?').run(id, usuario).changes > 0;
 }
 
-module.exports = { TITULO_SIN_MENSAJES, leer, listar, guardar, crear, eliminar, resumen };
+module.exports = { TITULO_SIN_MENSAJES, leer, listar, guardar, crear, eliminar, resumen, buscar };

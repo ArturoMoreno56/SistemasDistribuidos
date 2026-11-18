@@ -61,7 +61,7 @@ function modelosDe(c) {
   const lista = Array.isArray(c.modelos) && c.modelos.length ? c.modelos
     : [{ id: 'rapido', nombre: 'Alan', archivo: c.modeloArchivo }];
   return lista.map((m) => ({
-    id: m.id, nombre: m.nombre || m.id, descripcion: m.descripcion || '', aviso: m.aviso || '',
+    id: m.id, nombre: m.nombre || m.id, descripcion: m.descripcion || '', resumen: m.resumen || '', aviso: m.aviso || '',
     archivo: m.archivo, opcionesConsulta: m.opcionesConsulta || {},
   }));
 }

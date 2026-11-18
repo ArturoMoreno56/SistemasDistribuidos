@@ -2,6 +2,14 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 18/11/2026 - Chat: selector, buscador, tema, opciones y documentos (balanceador 0.9.0)
+
+- Selector de modelo propio: boton con punto de estado y lista con nombre, resumen y equipos que lo atienden ("No disponible" en rojo). Teclado: flechas, Inicio/Fin, Enter, Escape.
+- Buscador de conversaciones en la lista: titulos y texto de los mensajes, con el trozo encontrado debajo del titulo; "Limpiar busqueda" si no hay nada.
+- Tema claro u oscuro: boton sol/luna en la barra de todas las paginas; se recuerda en el navegador y se aplica antes de pintar (tema.js). Los graficos de Nodos cambian de colores al momento.
+- "Eliminar conversacion" paso a un menu "Opciones" con "Documentos de este chat": los creados por Alan y los enviados por el usuario, cada uno con "Abrir" (vista previa y descarga) y "Editar con Alan" (queda adjunto para pedir cambios; Alan devuelve el documento completo modificado, segun la guia de documentos).
+- Probado en Edge con el 14B real: acta con tabla de acuerdos, editada con "Agrega un punto sobre el modelo avanzado y hazla mas formal" (182 -> 210 palabras, las dos versiones en la lista), busqueda, tema y 375 px sin desborde ni errores. 42 pruebas automaticas.
+
 ## 18/11/2026 - Respuestas sin cortes y documentos con plantillas (balanceador 0.8.0)
 
 - Corte a mitad de una respuesta: ya no es un error. La respuesta sigue en otro nodo del mismo modelo o en el mismo cuando se recupera (hasta 30 s): lo escrito va como ultimo mensaje del asistente y llama-server lo continua ("prefill", verificado en b11714: siguio desde "Tie" con "rra..."). Prueba real: se mato llama-server del nodo 1 a los 8 s de un informe del 14B; el agente lo reinicio, el balanceador espero y la respuesta termino sola en 43 s, sin repetir texto y sin error (2 intentos).
