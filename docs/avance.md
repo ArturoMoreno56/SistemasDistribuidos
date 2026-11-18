@@ -2,6 +2,13 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 18/11/2026 - Prueba de carga desde la web (balanceador 0.11.0)
+
+- Pagina /carga (boton "Prueba de carga" en Nodos): usuarios a la vez (1-32), preguntas por usuario (1-10), modelo, largo de cada respuesta (200/400/800 tokens) y preguntas de prueba (las 16 de evaluacion/preguntas.json marcadas por defecto, con insignia corta/larga, y propias, una por linea).
+- Las consultas van por el mismo camino que el chat (asignar, cola, inferencia, reintento y continuacion a mitad); no guardan conversaciones ni entran en Consumo. Una prueba a la vez (409), se puede detener (cancela las consultas en los nodos).
+- Resultado en vivo cada 1 s: progreso, consultas correctas y errores, t/s del cluster, primer token y respuesta completa (mediana y p95), cola maxima, nodos ahora (en curso / slots, carga relativa), reparto por nodo y ultimas consultas.
+- Probado con el 14B real: 4 usuarios x 2 preguntas cortas, 8/8 en 18,9 s, 71 t/s del cluster (2 slots), primer token mediana 3,7 s (cola 2), 42 t/s por consulta. 44 pruebas automaticas.
+
 ## 18/11/2026 - Perfil (balanceador 0.10.0)
 
 - Pagina /perfil (el nombre de la barra, con su inicial, lleva ahi): nombre y usuario; tema claro, oscuro o el del sistema; instrucciones propias para Alan; cambio de clave con la actual, errores al salir del campo.

@@ -800,6 +800,36 @@ async function principal() {
       assert.deepStrictEqual(c.mensajes.map((m) => m.rol), ['usuario', 'asistente'], 'reintentar no repite el mensaje del usuario');
     });
 
+    await prueba('prueba de carga desde la web: usuarios simulados por el camino real, una a la vez, se puede detener', async () => {
+      await reposo();
+      const d = await api('/api/carga');
+      assert.strictEqual(d.estadoHttp, 200);
+      assert.ok(d.cuerpo.preguntasPorDefecto.length >= 10, 'trae las preguntas de evaluacion/preguntas.json');
+      assert.strictEqual((await api('/api/carga', { metodo: 'POST', cuerpo: { usuarios: 0, consultas: 1, preguntas: ['x'] } })).cuerpo.error, 'usuarios_invalidos');
+      assert.strictEqual((await api('/api/carga', { metodo: 'POST', cuerpo: { usuarios: 1, consultas: 1, preguntas: [] } })).cuerpo.error, 'sin_preguntas');
+      const recibidas = A.recibidas + B.recibidas;
+      const r = await api('/api/carga', { metodo: 'POST', cuerpo: { usuarios: 3, consultas: 2, largo: 'corto', preguntas: ['hola tokens:5', 'chau tokens:5'] } });
+      assert.strictEqual(r.estadoHttp, 202);
+      assert.strictEqual((await api('/api/carga', { metodo: 'POST', cuerpo: { usuarios: 1, consultas: 1, preguntas: ['x'] } })).estadoHttp, 409, 'una prueba a la vez');
+      const fin = await esperar(async () => { const e = (await api('/api/carga')).cuerpo.prueba; return !e.enCurso && e; }, 'la prueba termina', 15000);
+      assert.strictEqual(fin.resumen.total, 6);
+      assert.strictEqual(fin.resumen.correctas, 6, JSON.stringify(fin.resumen.errores));
+      assert.strictEqual(A.recibidas + B.recibidas - recibidas, 6, 'las 6 consultas llegaron a los nodos');
+      assert.strictEqual(fin.resumen.porNodo.reduce((s, n) => s + n.consultas, 0), 6);
+      assert.strictEqual(A.ultimoPedido.max_tokens, 200, 'largo corto = 200 tokens');
+      assert.ok(fin.ultimas.length > 0 && fin.ultimas[0].nodo);
+      // Detener: una prueba larga se corta y las consultas en curso se cancelan
+      await reposo();
+      await api('/api/carga', { metodo: 'POST', cuerpo: { usuarios: 2, consultas: 5, preguntas: ['larga tokens:400'] } });
+      await esperar(async () => (await estado()).nodos.some((n) => n.activas > 0), 'la prueba empieza');
+      const det = await api('/api/carga/detener', { metodo: 'POST' });
+      assert.strictEqual(det.estadoHttp, 200);
+      const detenida = await esperar(async () => { const e = (await api('/api/carga')).cuerpo.prueba; return !e.enCurso && e; }, 'la prueba se detiene');
+      assert.strictEqual(detenida.detenida, true);
+      assert.ok(detenida.resumen.hechas < 10, 'no hizo todas');
+      await reposo();
+    });
+
     await prueba('corte a mitad: la respuesta sigue en otro nodo, sin repetir lo escrito ni mostrar error', async () => {
       await reposo();
       A.modo = 'cortarMitadNueva';
@@ -1071,7 +1101,7 @@ async function principal() {
     });
 
     await prueba('paginas por ruta (sin .html) y archivos con sesion; no se puede salir de publico/', async () => {
-      for (const ruta of ['/', '/nodos', '/consumo', '/perfil', '/login']) {
+      for (const ruta of ['/', '/nodos', '/consumo', '/perfil', '/carga', '/login']) {
         const r = await api(ruta, { cookie: ruta === '/login' ? '' : sesionArturo });
         assert.strictEqual(r.estadoHttp, 200, ruta);
         assert.match(r.cabeceras.get('content-type'), /text\/html/);
@@ -1079,7 +1109,7 @@ async function principal() {
         assert.ok(!/<script(?![^>]*\bsrc=)/.test(r.cuerpo), `${ruta} no puede tener scripts en linea`);
         assert.ok(!/\sstyle=|<style/.test(r.cuerpo), `${ruta} no puede tener estilos en linea`);
       }
-      for (const ruta of ['/js/comun.js', '/js/chat.js', '/js/nodos.js', '/js/consumo.js', '/js/perfil.js', '/js/tema.js', '/estilos.css']) {
+      for (const ruta of ['/js/comun.js', '/js/chat.js', '/js/nodos.js', '/js/consumo.js', '/js/perfil.js', '/js/tema.js', '/js/carga.js', '/estilos.css']) {
         assert.strictEqual((await api(ruta)).estadoHttp, 200, ruta);
       }
       assert.strictEqual((await api('/..%2fservidor.js')).estadoHttp, 404);

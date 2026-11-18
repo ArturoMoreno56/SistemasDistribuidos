@@ -14,6 +14,9 @@
  *   GET    /api/perfil                         nombre e instrucciones propias del usuario
  *   PUT    /api/perfil                         { instrucciones } las guarda (Alan las sigue)
  *   POST   /api/perfil/clave                   { actual, nueva } cambia la contrasena
+ *   GET    /api/carga                          prueba de carga desde la web: estado, preguntas por defecto
+ *   POST   /api/carga                          { usuarios, consultas, modelo, largo, preguntas } la inicia
+ *   POST   /api/carga/detener
  *   GET    /api/modelos                        modelos que se pueden elegir y cuantos nodos los atienden
  *   GET    /api/estado                         nodos, cola, eventos, consultas y muestras (monitoreo)
  *   GET    /api/consumo?desde=<ms>             tokens por usuario y por nodo, y ultimas consultas
@@ -39,6 +42,7 @@ router.use('/', require('./sesion.routes'));
 router.use(requiereSesion);
 router.use('/conversaciones', require('./conversaciones.routes'));
 router.use('/perfil', require('./perfil.routes'));
+router.use('/carga', require('./carga.routes'));
 router.use('/', require('./monitoreo.routes'));
 router.use('/balanceo', require('./balanceo.routes'));
 router.use(apiNoEncontrada);

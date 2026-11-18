@@ -24,4 +24,5 @@ module.exports = {
   nodos: pagina('nodos.html'),
   consumo: pagina('consumo.html'),
   perfil: pagina('perfil.html'),
+  carga: pagina('carga.html'),
 };

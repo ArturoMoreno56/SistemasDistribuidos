@@ -126,6 +126,9 @@ API
                                             -> respuesta de Alan por SSE
   GET    /api/estado                        nodos, cola, eventos y muestras
   GET    /api/consumo?desde=<ms>            consumo desde esa fecha (0 = todo)
+  GET    /api/carga                         prueba de carga desde la web: estado, preguntas por defecto
+  POST   /api/carga                         { usuarios, consultas, modelo, largo, preguntas } la inicia
+  POST   /api/carga/detener
   GET    /api/perfil                        nombre e instrucciones propias para Alan
   PUT    /api/perfil                        { instrucciones } (hasta 1000 caracteres)
   POST   /api/perfil/clave                  { actual, nueva } cambia la contrasena

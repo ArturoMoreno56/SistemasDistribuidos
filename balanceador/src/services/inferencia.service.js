@@ -151,7 +151,8 @@ function consultarNodo(nodo, cuerpo, alTexto, senal) {
  * nodo si el elegido falla antes del primer token, y continua la respuesta si se corta a
  * mitad o llega al largo maximo (ver arriba).
  *
- *   consulta: { mensajes, maxTokens, temperatura, modelo }   modelo = id de cluster.json "modelos"
+ *   consulta: { mensajes, maxTokens, temperatura, modelo, continuarLargo? }   modelo = id de cluster.json "modelos";
+ *             continuarLargo = false: no se pide la continuacion al llegar al largo maximo (prueba de carga)
  *   salida:   { alInicio(nodo), alTexto(trozo) }   alInicio se llama justo antes del primer texto
  *
  * Resuelve con el resumen de la consulta. Rechaza con ErrorBalanceo ('sin_nodos', 'ocupado',
@@ -238,7 +239,7 @@ async function atender(consulta, salida, senal) {
       });
       excluidos.clear();
       // Llego al largo maximo: se pide la continuacion si queda lugar en el contexto
-      if (r.motivoFin === 'length' && continuaciones < (cfg.maxContinuaciones || 0) && escritoTramo) {
+      if (r.motivoFin === 'length' && consulta.continuarLargo !== false && continuaciones < (cfg.maxContinuaciones || 0) && escritoTramo) {
         const siguiente = [...consulta.mensajes, { role: 'assistant', content: escrito }];
         if (alan.maxTokensPara(siguiente) >= 256 && alan.cabeEnContexto(siguiente)) {
           continuaciones++;

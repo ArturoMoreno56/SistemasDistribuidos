@@ -6,6 +6,7 @@
  *   GET /login     inicio de sesion (RF-01)
  *   GET /nodos     monitoreo de nodos (RF-28 a RF-30)
  *   GET /consumo   consumo por usuario y por nodo (RF-31 a RF-34)
+ *   GET /carga     prueba de carga de los nodos (desde Nodos)
  *   GET /perfil    nombre, tema, instrucciones para Alan y cambio de clave
  *
  * Las direcciones viejas con ".html" (enlaces y favoritos guardados) redirigen a las nuevas.
@@ -32,5 +33,6 @@ router.get('/login', paginas.login);
 router.get('/nodos', paginas.nodos);
 router.get('/consumo', paginas.consumo);
 router.get('/perfil', paginas.perfil);
+router.get('/carga', paginas.carga);
 
 module.exports = { router, redirigirViejas };

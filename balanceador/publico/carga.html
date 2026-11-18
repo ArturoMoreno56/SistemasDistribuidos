@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alan · Prueba de carga</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/estilos.css">
+  <script src="/js/tema.js"></script>
+</head>
+<body>
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+
+  <header class="barra">
+    <a class="marca" href="/"><img src="/favicon.svg" alt="" width="28" height="28">Alan</a>
+    <button type="button" class="boton boton-secundario barra-menu" id="boton-menu"
+            aria-expanded="false" aria-controls="navegacion">Abrir menú</button>
+    <div class="barra-plegable" id="navegacion">
+      <nav class="barra-nav" aria-label="Secciones">
+        <a href="/">Chat</a>
+        <a href="/nodos" aria-current="page">Nodos</a>
+        <a href="/consumo">Consumo</a>
+      </nav>
+      <div class="barra-sesion">
+        <span class="con-pista">
+          <button type="button" class="boton boton-discreto boton-icono" id="cambiar-tema" aria-label="Usar tema oscuro">
+            <svg class="icono icono-luna" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                 stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M16.25 11.6A6.5 6.5 0 0 1 8.4 3.75a6.5 6.5 0 1 0 7.85 7.85z"/>
+            </svg>
+            <svg class="icono icono-sol" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                 stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false">
+              <circle cx="10" cy="10" r="3.25"/><path d="M10 2.75v1.5M10 15.75v1.5M2.75 10h1.5M15.75 10h1.5M4.87 4.87l1.06 1.06M14.07 14.07l1.06 1.06M4.87 15.13l1.06-1.06M14.07 5.93l1.06-1.06"/>
+            </svg>
+          </button>
+          <span class="pista pista-derecha" id="pista-tema" aria-hidden="true">Tema oscuro</span>
+        </span>
+        <a class="barra-perfil" id="usuario-nombre" href="/perfil" aria-label="Perfil"></a>
+        <button type="button" class="boton boton-secundario" id="cerrar-sesion">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+    <main class="pagina" id="contenido" tabindex="-1">
+    <div class="pagina-cabecera">
+      <div>
+        <h1>Prueba de carga</h1>
+        <p class="descripcion">Usuarios simulados que consultan a la vez, por el mismo camino que el chat: así se ve cómo el balanceador reparte y cuánto aguantan los nodos.</p>
+      </div>
+      <a class="boton boton-secundario" href="/nodos">Volver a Nodos</a>
+    </div>
+
+    <form class="carga-config" id="f-carga" novalidate>
+      <section class="perfil-tarjeta" aria-labelledby="t-config">
+        <h2 id="t-config">Configuración</h2>
+        <div class="carga-campos">
+          <div class="campo">
+            <label for="c-usuarios">Usuarios a la vez</label>
+            <input type="number" id="c-usuarios" min="1" max="32" value="6" inputmode="numeric" aria-describedby="c-usuarios-ayuda">
+            <span class="perfil-ayuda" id="c-usuarios-ayuda">Entre 1 y 32.</span>
+          </div>
+          <div class="campo">
+            <label for="c-consultas">Preguntas por usuario</label>
+            <input type="number" id="c-consultas" min="1" max="10" value="3" inputmode="numeric" aria-describedby="c-consultas-ayuda">
+            <span class="perfil-ayuda" id="c-consultas-ayuda">Cada uno espera su respuesta antes de la siguiente.</span>
+          </div>
+        </div>
+        <div class="campo" role="radiogroup" aria-labelledby="rotulo-c-modelo">
+          <span class="rotulo" id="rotulo-c-modelo">Modelo</span>
+          <div class="segmentos" id="c-modelos"></div>
+        </div>
+        <div class="campo" role="radiogroup" aria-labelledby="rotulo-c-largo">
+          <span class="rotulo" id="rotulo-c-largo">Largo de cada respuesta</span>
+          <div class="segmentos">
+            <label><input type="radio" name="largo" value="corto"><span>Corto (200 tokens)</span></label>
+            <label><input type="radio" name="largo" value="medio" checked><span>Medio (400)</span></label>
+            <label><input type="radio" name="largo" value="largo"><span>Largo (800)</span></label>
+          </div>
+        </div>
+      </section>
+
+      <section class="perfil-tarjeta" aria-labelledby="t-preguntas">
+        <div class="seccion-cabecera">
+          <h2 id="t-preguntas">Preguntas de prueba</h2>
+          <div class="carga-marcar">
+            <button type="button" class="boton boton-discreto" id="c-todas">Marcar todas</button>
+            <button type="button" class="boton boton-discreto" id="c-ninguna">Ninguna</button>
+          </div>
+        </div>
+        <p>Las del set de evaluación (las que usa <code>carga.js</code>). Las largas traen un texto y pesan más: sirven para ver que van al nodo con más capacidad libre.</p>
+        <fieldset class="carga-preguntas" id="c-preguntas" aria-label="Preguntas del set de evaluación"></fieldset>
+        <div class="campo">
+          <label for="c-propias">Preguntas propias</label>
+          <textarea id="c-propias" rows="3" aria-describedby="c-propias-ayuda" placeholder="Una pregunta por línea"></textarea>
+          <span class="perfil-ayuda" id="c-propias-ayuda">Se suman a las marcadas. Hasta 50 preguntas en total.</span>
+        </div>
+      </section>
+
+      <div class="carga-acciones">
+        <p class="carga-total" id="c-total" role="status"></p>
+        <p class="campo-error" id="c-error" role="alert" hidden></p>
+        <button type="submit" class="boton boton-primario" id="c-iniciar">Iniciar prueba</button>
+        <button type="button" class="boton boton-peligro" id="c-detener" hidden>Detener prueba</button>
+      </div>
+    </form>
+
+    <section class="seccion" id="s-resultado" aria-labelledby="t-resultado" hidden>
+      <div class="seccion-cabecera">
+        <h2 id="t-resultado">Resultado</h2>
+        <p id="r-estado" role="status"></p>
+      </div>
+      <div class="carga-progreso" role="progressbar" id="r-progreso" aria-labelledby="t-resultado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span id="r-barra"></span>
+      </div>
+      <div class="indicadores">
+        <div class="indicador"><p class="indicador-rotulo">Consultas</p><p class="indicador-valor" id="r-consultas">–</p><p class="indicador-nota" id="r-consultas-nota">&nbsp;</p></div>
+        <div class="indicador"><p class="indicador-rotulo">Tokens por segundo del clúster</p><p class="indicador-valor" id="r-tps">–</p><p class="indicador-nota" id="r-tps-nota">&nbsp;</p></div>
+        <div class="indicador"><p class="indicador-rotulo">Primer token</p><p class="indicador-valor" id="r-primer">–</p><p class="indicador-nota" id="r-primer-nota">&nbsp;</p></div>
+        <div class="indicador"><p class="indicador-rotulo">Respuesta completa</p><p class="indicador-valor" id="r-respuesta">–</p><p class="indicador-nota" id="r-respuesta-nota">&nbsp;</p></div>
+        <div class="indicador"><p class="indicador-rotulo">Cola máxima</p><p class="indicador-valor" id="r-cola">–</p><p class="indicador-nota" id="r-cola-nota">&nbsp;</p></div>
+      </div>
+      <div class="carga-tablas">
+        <div>
+          <h3 class="carga-subtitulo">Nodos ahora</h3>
+          <div class="tabla-marco" tabindex="0" role="region" aria-label="Nodos ahora">
+            <table class="tabla">
+              <thead><tr><th scope="col">Nodo</th><th scope="col">Modelo</th><th scope="col" class="num">En curso</th><th scope="col" class="num">Carga relativa</th></tr></thead>
+              <tbody id="r-nodos"></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h3 class="carga-subtitulo">Reparto de la prueba</h3>
+          <div class="tabla-marco" tabindex="0" role="region" aria-label="Reparto por nodo">
+            <table class="tabla">
+              <thead><tr><th scope="col">Nodo</th><th scope="col" class="num">Consultas</th><th scope="col" class="num">Tokens</th><th scope="col" class="num">t/s promedio</th></tr></thead>
+              <tbody id="r-reparto"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <h3 class="carga-subtitulo">Últimas consultas</h3>
+      <div class="tabla-marco" tabindex="0" role="region" aria-label="Últimas consultas">
+        <table class="tabla">
+          <thead><tr><th scope="col">Usuario</th><th scope="col">Pregunta</th><th scope="col">Nodo</th><th scope="col" class="num">Primer token</th><th scope="col" class="num">Total</th><th scope="col" class="num">t/s</th><th scope="col">Resultado</th></tr></thead>
+          <tbody id="r-ultimas"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/comun.js" defer></script>
+  <script src="/js/carga.js" defer></script>
+</body>
+</html>
