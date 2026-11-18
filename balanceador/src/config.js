@@ -22,6 +22,13 @@
  *     esperaContinuarMs     si un nodo se corta a mitad de una respuesta, cuanto se espera como
  *                           maximo un nodo del mismo modelo para continuarla (sin repetir lo escrito)
  *     maxContinuaciones     veces que se pide seguir una respuesta que llego al largo maximo
+ *   Nodos flexibles (los que pueden cargar mas de un modelo de cluster.json, uno a la vez):
+ *     minimoEnModeloMs      si el nodo es el unico de su modelo y esta ocupado, cuanto se queda
+ *                           como minimo con ese modelo antes de cambiar a otro que se pide
+ *     volverAlBaseTrasMs    sin pedidos del modelo que cargo, vuelve a su modelo de siempre
+ *     escalarTrasMs         si una consulta espera en la cola mas que esto aunque su modelo ya
+ *                           tenga nodos, se suma otro nodo flexible a ese modelo
+ *     maxCambioModeloMs     un cambio de modelo que no termina en este tiempo se da por fallido
  *     capacidadPorDefecto   tokens/s que se asume para un nodo que no midio su velocidad
  *     sesionHoras           duracion de una sesion iniciada
  *     maxCaracteresMensaje  largo maximo de un mensaje del usuario

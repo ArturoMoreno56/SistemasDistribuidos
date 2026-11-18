@@ -111,9 +111,12 @@ PAGINAS (todas piden sesion, salvo el login; rutas sin .html, en src/routes/pagi
                   resumen del periodo, eventos (altas, bajas, fallos)
   /consumo        tokens por usuario y por nodo, que nodos atendieron a cada
                   usuario y las ultimas 50 consultas
+  /carga          prueba de carga desde la web (boton en Nodos)
+  /perfil         nombre, tema, instrucciones propias para Alan y cambio de clave
 
 API
-  POST   /api/nodos/latido                  latidos de los nodos (sin sesion)
+  POST   /api/nodos/latido                  latidos de los nodos (sin sesion); a un nodo flexible
+                                            la respuesta le puede llevar { orden: cambiar_modelo }
   POST   /api/login    POST /api/logout     GET /api/sesion
   GET    /api/conversaciones                conversaciones del usuario
   POST   /api/conversaciones                crea una conversacion
@@ -151,6 +154,28 @@ VARIOS MODELOS (ALAN RAPIDO Y ALAN AVANZADO)
   nodos del modelo pedido; sin ninguno, 503 sin_nodos con un mensaje propio. El modelo
   queda en cada respuesta, en la tabla consultas (columna modelo) y en las tarjetas de Nodos.
 
+NODOS FLEXIBLES (UN NODO, DOS MODELOS, SEGUN LA DEMANDA)
+  Un nodo instalado con --flexible (agente 1.2.0) tiene los dos modelos y carga uno a la vez.
+  Anuncia "modelosPosibles" en el latido; el balanceador le contesta el latido con
+  { orden: { tipo: "cambiar_modelo", modelo } } cuando hace falta (balanceo.service.js):
+    - Pedido de un modelo que nadie tiene cargado: la consulta espera en la cola y un nodo
+      flexible cambia (unos 9 s al 14B y 5 s al 7B en la 5060 Ti).
+    - Consultas de un modelo que esperan mas de escalarTrasMs: se suma otro flexible (nunca el
+      ultimo nodo de otro modelo).
+    - Si el que cambia es el ultimo de su modelo, primero termina lo que tiene en curso, y solo
+      cambia libre o despues de minimoEnModeloMs con ese modelo. Si no es el ultimo, cambia ya
+      y lo que estaba respondiendo sigue en otro nodo, sin repetir.
+    - Sin pedidos del modelo cargado por volverAlBaseTrasMs (5 min): vuelve al de siempre.
+  Mientras cambia no recibe consultas. En Nodos se ve "Cambiando a ..." y los eventos
+  "Cambio de modelo"; el chat dice "Se prepara al pedirlo" y avisa la espera.
+
+FORMULAS
+  Alan escribe las formulas en LaTeX ($...$ en la linea, $$...$$ aparte; quimica con \ce{}).
+  El chat las dibuja con KaTeX 0.16.11 y mhchem (MIT, copiados en publico/vendor/katex/) en
+  MathML: las dibuja el navegador, sin estilos en linea (la politica de contenido no los deja).
+  Se ven en el chat, en la vista previa y en el PDF; en el Word quedan como texto LaTeX.
+  "$5 y $10" no es una formula (el $ de cierre no puede tener espacio antes ni numero despues).
+
 ESTRATEGIAS DE BALANCEO (RF-27)
   carga-relativa    (la normal) el nodo que queda con menos trabajo en relacion con su
                     velocidad: (pesos en proceso + peso nuevo) / tokens por segundo
@@ -170,7 +195,7 @@ QUE HACE
     max_tokens) sobre la capacidad del nodo (tokens/s). Respeta los slots.
   - Sin slots libres: cola de espera. Cola llena: HTTP 503 "ocupado".
   - Si un nodo falla antes del primer token, reintenta en otro. Si falla a
-    mitad de la respuesta, guarda lo recibido como incompleto y avisa.
+    mitad de la respuesta, la continua en otro nodo (ver RESPUESTAS SIN CORTES).
   - Contrasenas con scrypt, sesion en una cookie firmada (HMAC).
   - Alan: nombre, prompt, temperatura y largo maximo en config/alan.json.
     El navegador nunca los envia ni los puede cambiar.
@@ -201,7 +226,7 @@ PROBAR SIN GPU
   cd balanceador
   node pruebas/probar-balanceador.js
   Levanta un balanceador aparte (puerto 3999, base en una carpeta temporal)
-  con nodos simulados y corre 34 pruebas. No toca al balanceador, ni a la base
+  con nodos simulados y corre 45 pruebas. No toca al balanceador, ni a la base
   del .env, ni a los nodos reales. Correrlas despues de cada cambio.
 
   Para ensayar con mas nodos de los que hay, sumar nodos simulados al

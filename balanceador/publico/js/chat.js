@@ -180,7 +180,30 @@
   // ---------- Texto con formato ----------
   // Alan responde con Markdown simple (negrita, listas, codigo). Se arma con nodos del DOM,
   // nunca con innerHTML: el texto del modelo no puede inyectar HTML.
-  const EN_LINEA = /(`[^`\n]+`|\*\*[^\n]+?\*\*|\*[^\s*][^\n*]*\*)/g;
+  // Formulas matematicas y quimicas en LaTeX: $...$ o \(...\) en la linea, $$...$$ o \[...\]
+  // aparte; quimica con \ce{...} (mhchem). Un "$" de precios no cuenta: el de cierre no puede
+  // tener un espacio antes ni un numero despues ("cuesta $5 y $10" queda como texto).
+  const EN_LINEA = /(`[^`\n]+`|\$\$[^\n]+?\$\$|\\\[[^\n]+?\\\]|\\\([^\n]+?\\\)|\$[^\s$](?:[^$\n]*?[^\s$\\])?\$(?!\d)|\*\*[^\n]+?\*\*|\*[^\s*][^\n*]*\*)/g;
+
+  /*
+   * Formula con KaTeX (publico/vendor/katex, MIT), en MathML: lo dibuja el navegador con su
+   * fuente matematica y no necesita estilos en linea (la politica de contenido no los permite).
+   * KaTeX arma los nodos del DOM sin innerHTML y sin comandos peligrosos (trust: false).
+   * Si KaTeX no cargo, se ve el texto de la formula.
+   */
+  function formula(fuente, bloque) {
+    const el = crear(bloque ? 'div' : 'span', { clase: bloque ? 'formula formula-bloque' : 'formula' });
+    if (bloque) { el.tabIndex = 0; el.setAttribute('role', 'math'); el.setAttribute('aria-label', fuente); }
+    if (window.katex) {
+      try {
+        window.katex.render(fuente, el, { displayMode: bloque, output: 'mathml', throwOnError: false, strict: 'ignore', trust: false });
+        return el;
+      } catch { /* se muestra el texto */ }
+    }
+    el.classList.add('formula-texto');
+    el.textContent = fuente;
+    return el;
+  }
 
   function enLinea(texto, destino) {
     let ultimo = 0;
@@ -189,6 +212,10 @@
       const trozo = marca[0];
       if (trozo.startsWith('`')) {
         destino.append(crear('code', { texto: trozo.slice(1, -1) }));
+      } else if (trozo.startsWith('$$') || trozo.startsWith('\\[')) {
+        destino.append(formula(trozo.slice(2, -2), true));
+      } else if (trozo.startsWith('$') || trozo.startsWith('\\(')) {
+        destino.append(formula(trozo.startsWith('$') ? trozo.slice(1, -1) : trozo.slice(2, -2), false));
       } else {
         const fuerte = trozo.startsWith('**');
         const elemento = crear(fuerte ? 'strong' : 'em');
@@ -227,6 +254,36 @@
         fragmento.append(tarjetaDocumento(doc, opciones.enCurso));
         i = doc.fin;
         continue;
+      }
+      // Formula aparte: $$ ... $$ o \[ ... \], en una linea o en varias
+      const apertura = /^\s*(\$\$|\\\[)/.exec(linea);
+      if (apertura) {
+        const cierre = apertura[1] === '$$' ? '$$' : '\\]';
+        const resto = linea.trim().slice(2);
+        let fuente = null;
+        let fin = i;
+        if (resto.includes(cierre)) {
+          if (!resto.slice(resto.indexOf(cierre) + 2).trim()) fuente = resto.slice(0, resto.indexOf(cierre));
+        } else {
+          const partes = [resto];
+          for (fin = i + 1; fin < lineas.length && !lineas[fin].includes(cierre); fin++) partes.push(lineas[fin]);
+          if (fin < lineas.length) {
+            partes.push(lineas[fin].slice(0, lineas[fin].indexOf(cierre)));
+            fuente = partes.join('\n');
+          } else if (opciones.enCurso) {
+            cerrarParrafo();
+            lista = null;
+            fragmento.append(crear('div', { clase: 'formula formula-bloque formula-texto', texto: partes.join('\n') }));
+            break; // todavia se esta escribiendo
+          }
+        }
+        if (fuente !== null && fuente.trim()) {
+          cerrarParrafo();
+          lista = null;
+          fragmento.append(formula(fuente.trim(), true));
+          i = fin;
+          continue;
+        }
       }
       if (/^\s*```/.test(linea)) {
         cerrarParrafo();
@@ -326,24 +383,27 @@
   let modeloElegido = '';
   let modeloActiva = -1; // opcion marcada con el teclado mientras la lista esta abierta
   const modeloActual = () => modeloElegido || modeloPorDefecto();
-  const equipos = (n) => (n === 0 ? 'No disponible' : n === 1 ? '1 equipo' : `${n} equipos`);
+  // Sin equipos con el modelo cargado, pero uno flexible lo puede cargar: "Se prepara al pedirlo".
+  const aPedido = (x) => x.nodos === 0 && x.bajoDemanda > 0;
+  const disponible = (x) => x.nodos > 0 || aPedido(x);
+  const equipos = (x) => (aPedido(x) ? 'Se prepara al pedirlo' : x.nodos === 0 ? 'No disponible' : x.nodos === 1 ? '1 equipo' : `${x.nodos} equipos`);
   function pintarModelos() {
     const elegido = modeloElegido || leerModelo();
     modeloElegido = modelos.some((m) => m.id === elegido) ? elegido : modeloPorDefecto();
     const m = modelos.find((x) => x.id === modeloElegido);
     ui.modeloNombre.textContent = m.nombre;
-    ui.modelo.dataset.estado = m.nodos > 0 ? 'disponible' : 'no-disponible';
-    ui.modelo.setAttribute('aria-label', `Modelo que responde: ${m.nombre}${m.nodos > 0 ? '' : ' (no disponible)'}`);
+    ui.modelo.dataset.estado = disponible(m) ? 'disponible' : 'no-disponible';
+    ui.modelo.setAttribute('aria-label', `Modelo que responde: ${m.nombre}${disponible(m) ? '' : ' (no disponible)'}`);
     ui.modelo.closest('.selector-modelo').hidden = modelos.length < 2;
     ui.modeloLista.replaceChildren(...modelos.map((x) => crear('li', {
       role: 'option', id: `modelo-opcion-${x.id}`, 'data-id': x.id, 'aria-selected': String(x.id === modeloElegido),
-      clase: `selector-modelo-opcion${x.nodos > 0 ? '' : ' no-disponible'}`,
+      clase: `selector-modelo-opcion${disponible(x) ? '' : ' no-disponible'}`,
     },
     crear('span', { clase: 'punto-estado', 'aria-hidden': 'true' }),
     crear('span', { clase: 'selector-modelo-texto' },
       crear('span', { clase: 'selector-modelo-titulo', texto: x.nombre }),
       crear('span', { clase: 'selector-modelo-resumen', texto: x.resumen || x.descripcion || '' })),
-    crear('span', { clase: 'selector-modelo-estado', texto: equipos(x.nodos) }))));
+    crear('span', { clase: 'selector-modelo-estado', texto: equipos(x) }))));
     marcarModeloActiva();
     pintarNotaModelo();
   }
@@ -402,11 +462,19 @@
   function pintarNotaModelo() {
     const m = modelos.find((x) => x.id === modeloActual());
     let nota = '';
-    if (m && m.nodos === 0) nota = `${m.nombre} no está disponible ahora: ningún equipo que lo atiende está encendido.`;
+    if (m && aPedido(m)) nota = `${m.nombre} se prepara cuando lo pide: la primera respuesta tarda unos segundos más, mientras un equipo lo carga.`;
+    else if (m && m.nodos === 0) nota = `${m.nombre} no está disponible ahora: ningún equipo que lo atiende está encendido.`;
     else if (m && !m.porDefecto) nota = m.aviso;
     ui.modeloNota.textContent = nota;
     ui.modeloNota.hidden = !nota;
-    ui.modeloNota.classList.toggle('no-disponible', Boolean(m && m.nodos === 0));
+    ui.modeloNota.classList.toggle('no-disponible', Boolean(m && !disponible(m)));
+  }
+  // Texto mientras se espera el primer token. Si el modelo se carga al pedirlo, se avisa que tarda.
+  function esperaDe(id) {
+    const m = modelos.find((x) => x.id === id);
+    return m && aPedido(m)
+      ? `Preparando ${m.nombre}: un equipo lo está cargando, tarda unos segundos…`
+      : `${estado.asistente} está preparando la respuesta…`;
   }
   function leerModelo() { try { return localStorage.getItem(CLAVE_MODELO) || ''; } catch { return ''; } }
   function elegirModelo(id) {
@@ -717,7 +785,7 @@
     vista.raiz.classList.add('entra', 'escribiendo');
     vista.texto.append(crear('p', { clase: 'mensaje-espera' },
       crear('span', { clase: 'puntos', 'aria-hidden': 'true' }, crear('span'), crear('span'), crear('span')),
-      crear('span', { texto: `${estado.asistente} está preparando la respuesta…` })));
+      crear('span', { texto: esperaDe(cuerpo.modelo) })));
     ui.mensajes.append(vista.raiz);
     alFinal();
     anunciar(`${estado.asistente} está preparando la respuesta.`);

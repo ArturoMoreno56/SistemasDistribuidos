@@ -71,6 +71,10 @@ function estado(req, res) {
       versionAgente: n.info.version,
       modelo: n.info.modelo,
       modeloId: n.info.modeloId,
+      // Nodo flexible: modelos que puede cargar, el de siempre y el cambio en curso
+      modelosPosibles: (n.info.posibles || []).map((p) => p.modeloId),
+      modeloBase: n.info.modeloBaseId,
+      cambio: n.cambio ? { a: n.cambio.a, de: n.cambio.de, msDesde: ahora - n.cambio.desde, drenando: n.cambio.drenar && balanceo.activasDe(n.id) > 0, motivo: n.cambio.motivo } : null,
       llamaTag: n.info.llamaTag,
       contextoPorConsulta: n.info.contextoPorConsulta,
       metricas: n.info.metricas,
@@ -93,6 +97,7 @@ function estado(req, res) {
  */
 function modelos(req, res) {
   const disponibles = registro.disponibles();
+  const todos = registro.listar();
   res.json({
     modelos: cfg.modelos.map((m, i) => {
       const nodos = disponibles.filter((n) => n.info.modeloId === m.id);
@@ -100,6 +105,9 @@ function modelos(req, res) {
         id: m.id, nombre: m.nombre, descripcion: m.descripcion, resumen: m.resumen, aviso: m.aviso, porDefecto: i === 0,
         nodos: nodos.length,
         slots: nodos.reduce((s, n) => s + n.info.paralelo, 0),
+        // Nodos flexibles que lo pueden cargar al pedirlo (o lo estan cargando)
+        bajoDemanda: todos.filter((n) => n.info.estado !== 'caido' && (n.cambio ? n.cambio.a === m.id
+          : n.info.modeloId !== m.id && (n.info.posibles || []).some((p) => p.modeloId === m.id))).length,
       };
     }),
   });

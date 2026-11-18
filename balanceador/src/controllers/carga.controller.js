@@ -10,6 +10,7 @@
 const cfg = require('../config');
 const carga = require('../services/carga.service');
 const registro = require('../services/registro.service');
+const balanceo = require('../services/balanceo.service');
 const { ErrorHttp } = require('../utils/errores');
 
 function leer(req, res) {
@@ -18,7 +19,10 @@ function leer(req, res) {
     preguntasPorDefecto: carga.preguntasPorDefecto(),
     limites: carga.LIMITES,
     largos: carga.LARGOS,
-    modelos: cfg.modelos.map((m) => ({ id: m.id, nombre: m.nombre, nodos: registro.disponibles().filter((n) => n.info.modeloId === m.id).length })),
+    modelos: cfg.modelos.map((m) => ({
+      id: m.id, nombre: m.nombre, nodos: registro.disponibles().filter((n) => n.info.modeloId === m.id).length,
+      aPedido: balanceo.puedeCargar(m.id), // un nodo flexible lo carga al pedirlo
+    })),
   });
 }
 

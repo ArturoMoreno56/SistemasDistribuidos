@@ -36,7 +36,7 @@
     const porDefecto = elegido || (lista.find((m) => m.nodos > 0) || lista[0] || {}).id;
     $('c-modelos').replaceChildren(...lista.map((m) => crear('label', null,
       crear('input', { type: 'radio', name: 'modelo', value: m.id, checked: m.id === porDefecto }),
-      crear('span', { texto: m.nodos > 0 ? m.nombre : `${m.nombre} (sin equipos)` }))));
+      crear('span', { texto: m.nodos > 0 ? m.nombre : m.aPedido ? `${m.nombre} (se carga al pedirlo)` : `${m.nombre} (sin equipos)` }))));
   }
 
   function error(texto) {

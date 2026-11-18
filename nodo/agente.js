@@ -10,6 +10,12 @@
  *      y da de baja al que deja de latir (asi un nodo A caido no afecta a B y C).
  *   4. Lee las metricas de hardware (GPU, memoria de video, temperatura, potencia, procesador
  *      y memoria) y las envia en el latido. Lo que no se puede leer va como null.
+ *   5. Nodo flexible (desde 1.2.0): si config.json trae "modelosFlexibles" (lo genera
+ *      "instalar-nodo.sh --flexible"), anuncia esos modelos en el latido ("modelosPosibles") y,
+ *      cuando el coordinador se lo pide en la respuesta al latido
+ *      ({ orden: { tipo: "cambiar_modelo", modelo: "<archivo>" } }), cierra llama-server y lo
+ *      abre con el otro modelo. Uno cargado a la vez: los dos no entran juntos en la GPU.
+ *      Al iniciar arranca siempre con su modelo de siempre ("modelo" de config.json).
  *
  * Sin dependencias: solo Node.js 18 o superior.
  * Uso:  node agente.js
@@ -22,7 +28,7 @@ const http = require('http');
 const os = require('os');
 const { spawn, execFile, execFileSync } = require('child_process');
 
-const VERSION_AGENTE = '1.1.1';
+const VERSION_AGENTE = '1.2.0';
 const DIR = __dirname;
 const RUTA_CONFIG = path.join(DIR, 'config.json');
 const DIR_LOGS = path.join(DIR, 'logs');
@@ -40,6 +46,13 @@ try {
 // Las rutas de config.json son relativas a esta carpeta (nodo/). Una ruta absoluta tambien sirve.
 cfg.llamaServer = path.resolve(DIR, cfg.llamaServer || 'llama.cpp/llama-server.exe');
 cfg.modelo = path.resolve(DIR, cfg.modelo || '');
+// Modelos que puede cargar este nodo. Sin "modelosFlexibles" (o con uno solo), el de siempre.
+const MODELOS = (Array.isArray(cfg.modelosFlexibles) ? cfg.modelosFlexibles : [])
+  .filter((m) => m && m.modelo && m.modeloNombre && m.paralelo > 0)
+  .map((m) => ({ modelo: path.resolve(DIR, m.modelo), modeloNombre: m.modeloNombre, paralelo: m.paralelo, tokensPorSegundo: m.tokensPorSegundo || null }));
+const FLEXIBLE = MODELOS.length > 1;
+const BASE = { modelo: cfg.modelo, modeloNombre: cfg.modeloNombre, paralelo: cfg.paralelo, tokensPorSegundo: cfg.tokensPorSegundo || null };
+let actual = (FLEXIBLE && MODELOS.find((m) => m.modeloNombre === cfg.modeloNombre)) || BASE; // el cargado ahora
 const COORDINADOR = (process.env.COORDINADOR || cfg.coordinador || '').replace(/\/+$/, '');
 const PUERTO_LLAMA = cfg.puertoLlama || 8080;
 const PUERTO_AGENTE = cfg.puertoAgente || 8090;
@@ -106,15 +119,19 @@ function infoNodo() {
     gpu: cfg.gpu,
     backend: cfg.backend,
     vramMB: cfg.vramMB,
-    modelo: cfg.modeloNombre,
+    modelo: actual.modeloNombre,
     llamaTag: cfg.llamaTag,
     contextoPorConsulta: cfg.contextoPorConsulta,
-    paralelo: cfg.paralelo,
-    tokensPorSegundo: cfg.tokensPorSegundo || null,
+    paralelo: actual.paralelo,
+    tokensPorSegundo: actual.tokensPorSegundo,
     estado: estado.llama,
     reinicios: estado.reinicios,
     segundosActivo: Math.round((Date.now() - estado.inicioAgente) / 1000),
     metricas: metricasActuales(),
+    ...(FLEXIBLE ? {
+      modelosPosibles: MODELOS.map((m) => ({ modelo: m.modeloNombre, paralelo: m.paralelo, tokensPorSegundo: m.tokensPorSegundo })),
+      modeloBase: BASE.modeloNombre,
+    } : {}),
   };
 }
 
@@ -264,15 +281,16 @@ function iniciarMetricas() {
 let hijo = null;
 let apagando = false;
 let reinicioProgramado = false;
+let cambioPendiente = false; // se cerro llama-server a proposito para abrirlo con otro modelo
 
 function argumentosLlama() {
   const a = [
-    '-m', cfg.modelo,
+    '-m', actual.modelo,
     '--host', '0.0.0.0',
     '--port', String(PUERTO_LLAMA),
     '-ngl', '99',
-    '-c', String(cfg.contextoPorConsulta * cfg.paralelo),
-    '-np', String(cfg.paralelo),
+    '-c', String(cfg.contextoPorConsulta * actual.paralelo),
+    '-np', String(actual.paralelo),
     // Cache unica para todos los slots, con el mismo limite por consulta. Con la cache
     // separada (lo que hace llama-server por defecto al fijar -np), solo se procesan juntas
     // las consultas que caen en slots contiguos: con 2 o 3 a la vez en slots salteados cada
@@ -315,7 +333,7 @@ function iniciarLlama() {
     process.exit(1);
   }
   const salida = fs.openSync(path.join(DIR_LOGS, 'llama-server.log'), 'a');
-  log(`Iniciando llama-server en el puerto ${PUERTO_LLAMA} (${cfg.gpu}, ${cfg.backend})...`);
+  log(`Iniciando llama-server en el puerto ${PUERTO_LLAMA} (${cfg.gpu}, ${cfg.backend}, ${actual.modeloNombre}, ${actual.paralelo} slots)...`);
   ponerEstado('cargando');
   estado.listoDesde = null;
   estado.ultimaRespuestaOk = Date.now();
@@ -333,8 +351,15 @@ function iniciarLlama() {
     terminado = true;
     try { fs.closeSync(salida); } catch { /* ya cerrado */ }
     if (hijo === proceso) hijo = null;
-    ponerEstado('caido');
     estado.listoDesde = null;
+    if (cambioPendiente && !apagando) {
+      // Cerrado a proposito para cambiar de modelo: se abre enseguida con el nuevo (la memoria
+      // de video ya se libero al terminar el proceso).
+      cambioPendiente = false;
+      setTimeout(iniciarLlama, 500);
+      return;
+    }
+    ponerEstado('caido');
     programarReinicio(motivo);
   };
   proceso.on('error', (e) => alTerminar(`no pudo iniciar (${e.message})`));
@@ -344,12 +369,16 @@ function iniciarLlama() {
 // ---------- Chequeo de salud local ----------
 let chequeando = false; // evita que dos chequeos se solapen (timeout 3 s > intervalo 2 s)
 async function chequearSalud() {
-  if (!hijo || chequeando) return;
+  // Mientras se cierra para cambiar de modelo, el proceso viejo todavia puede contestar "listo".
+  if (!hijo || chequeando || cambioPendiente) return;
   chequeando = true;
-  try { await chequearSaludUnaVez(); } finally { chequeando = false; }
+  const proceso = hijo;
+  try {
+    await chequearSaludUnaVez(() => hijo === proceso && !cambioPendiente);
+  } finally { chequeando = false; }
 }
 
-async function chequearSaludUnaVez() {
+async function chequearSaludUnaVez(vigente) {
   let nuevo;
   try {
     const r = await fetch(`http://127.0.0.1:${PUERTO_LLAMA}/health`, { signal: AbortSignal.timeout(3000) });
@@ -362,6 +391,7 @@ async function chequearSaludUnaVez() {
   }
   // Mientras carga el modelo, el puerto puede no responder: no es un fallo todavia.
   if (nuevo === 'sin_respuesta' && !estado.listoDesde) nuevo = 'cargando';
+  if (!vigente()) return; // durante la consulta se cerro ese llama-server (cambio de modelo)
 
   if (nuevo !== estado.llama) {
     log(`Estado de llama-server: ${estado.llama} -> ${nuevo}`);
@@ -378,6 +408,24 @@ async function chequearSaludUnaVez() {
   }
 }
 
+// ---------- Cambio de modelo (nodo flexible) ----------
+function cambiarModelo(nombre) {
+  if (!FLEXIBLE || apagando) return;
+  const m = MODELOS.find((x) => x.modeloNombre === nombre);
+  if (!m) { log(`El coordinador pidio cargar "${nombre}", que este nodo no tiene. Se ignora.`); return; }
+  if (m === actual || cambioPendiente) return;
+  log(`Cambio de modelo pedido por el coordinador: ${actual.modeloNombre} -> ${m.modeloNombre}`);
+  actual = m;
+  estado.reinicios = 0;
+  ponerEstado('cargando'); // el latido ya anuncia el modelo nuevo, cargando
+  if (hijo) {
+    cambioPendiente = true;
+    hijo.kill();
+  } else if (!reinicioProgramado) {
+    iniciarLlama();
+  } // si habia un reinicio programado, arranca con el modelo nuevo
+}
+
 // ---------- Latido al coordinador ----------
 async function enviarLatido() {
   if (!COORDINADOR) return;
@@ -392,6 +440,10 @@ async function enviarLatido() {
     });
     if (r.ok) {
       resultado = 'conectado';
+      let respuesta = null;
+      try { respuesta = await r.json(); } catch { /* respuesta sin cuerpo */ }
+      const orden = respuesta && respuesta.orden;
+      if (orden && orden.tipo === 'cambiar_modelo' && typeof orden.modelo === 'string') cambiarModelo(orden.modelo);
     } else {
       let motivo = `HTTP ${r.status}`;
       try { motivo = (await r.json()).error || motivo; } catch { /* la respuesta no era JSON */ }
@@ -441,6 +493,7 @@ process.on('SIGTERM', () => apagar(0));
 
 // ---------- Arranque ----------
 log(`Nodo "${cfg.id}" | GPU: ${cfg.gpu} | IP Tailscale: ${IP || 'desconocida'}`);
+if (FLEXIBLE) log(`Nodo flexible: puede cargar ${MODELOS.map((m) => `${m.modeloNombre} (${m.paralelo} slots, ${m.tokensPorSegundo || '?'} t/s)`).join(' o ')}; arranca con ${actual.modeloNombre}`);
 log(COORDINADOR ? `Coordinador: ${COORDINADOR}` : 'Sin coordinador configurado: el nodo funciona solo (edita "coordinador" en config.json).');
 // Primero se ocupa el puerto del agente: si ya hay otro agente abierto, este se cierra
 // sin tocar su llama-server (antes lo mataba y tiraba abajo el nodo que funcionaba).

@@ -19,6 +19,23 @@
  *
  * Si ningun nodo tiene slot libre, la consulta espera en una cola FIFO de tamano limitado.
  * Con la cola llena se rechaza (HTTP 503 "ocupado"): contrapresion.
+ *
+ * Nodos flexibles (asignacion de modelos segun la demanda): un nodo que anuncia varios modelos
+ * posibles (agente 1.2.0, "modelosPosibles" en el latido) sirve uno a la vez y el balanceador le
+ * pide cambiar (en la respuesta al latido) cuando hace falta:
+ *   - Llega una consulta de un modelo que ningun nodo tiene cargado, pero un nodo flexible lo
+ *     puede cargar: la consulta espera en la cola y ese nodo cambia de modelo (unos 10 s).
+ *   - Un modelo tiene nodos pero sus consultas esperan en la cola mas de escalarTrasMs: se le
+ *     suma otro nodo flexible, siempre que no sea el ultimo de su modelo.
+ *   - El nodo que cambia se elige asi: primero uno que no sea el ultimo de su modelo, despues el
+ *     que tenga menos consultas en curso, despues el mas rapido con el modelo nuevo. Si es el
+ *     ultimo de su modelo, primero termina lo que tiene en curso (drena) y solo cambia si esta
+ *     libre o si ya lleva minimoEnModeloMs con ese modelo (asi dos modelos se turnan una GPU sin
+ *     cambiar a cada rato). Si no es el ultimo, cambia enseguida: lo que estaba respondiendo se
+ *     corta y sigue en otro nodo de su modelo, sin repetir (inferencia.service.js).
+ *   - Sin pedidos del modelo que cargo por volverAlBaseTrasMs, vuelve a su modelo de siempre.
+ * Mientras cambia, el nodo no recibe consultas. Un cambio que no termina en maxCambioModeloMs se
+ * da por fallido.
  */
 
 const cfg = require('../config');
@@ -32,6 +49,9 @@ class ErrorBalanceo extends Error {
 const cargas = new Map(); // id del nodo -> Map(id de consulta -> peso)
 const cola = [];          // consultas esperando un slot, en orden de llegada
 let secuencia = 0;
+const ultimaDemanda = new Map(); // id del modelo -> ultima vez que se pidio (nodos flexibles)
+const nombreModelo = (id) => (cfg.modelos.find((m) => m.id === id) || { nombre: id }).nombre;
+const posiblesDe = (n) => (n.info.posibles || []).map((p) => p.modeloId);
 
 const ESTRATEGIAS = {
   'carga-relativa': 'Carga relativa',
@@ -70,7 +90,8 @@ function cargaRelativa(nodo) { return pesoEnProceso(nodo.id) / capacidad(nodo); 
 // sirven el modelo pedido (cada nodo sirve uno, ver cluster.json "modelos").
 function elegir(peso, excluidos, modelo) {
   const candidatos = registro.disponibles().filter((n) => !excluidos.has(n.id) && n.info.modeloId === modelo);
-  if (candidatos.length === 0) return { motivo: 'sin_nodos' };
+  // Sin nodos con ese modelo cargado, pero uno flexible lo puede cargar: se espera en la cola.
+  if (candidatos.length === 0) return { motivo: puedeCargar(modelo, excluidos) ? 'sin_slots' : 'sin_nodos' };
   const libres = candidatos.filter((n) => activasDe(n.id) < n.info.paralelo).sort((a, b) => a.numero - b.numero);
   if (libres.length === 0) return { motivo: 'sin_slots' };
   return { nodo: ELEGIR[estrategia](libres, peso) };
@@ -98,6 +119,87 @@ const ELEGIR = {
     return nodo;
   },
 };
+
+// Algun nodo flexible (encendido, no descartado para esta consulta) puede cargar el modelo.
+function puedeCargar(modelo, excluidos = new Set()) {
+  return registro.listar().some((n) => !excluidos.has(n.id) && n.info.estado !== 'caido'
+    && (n.cambio ? n.cambio.a === modelo : n.info.modeloId !== modelo && posiblesDe(n).includes(modelo)));
+}
+
+function ordenarCambio(n, modelo, drenar, motivo) {
+  n.cambio = { a: modelo, de: n.info.modeloId, desde: Date.now(), drenar, motivo };
+  registro.anotar('cambio', n.id, `Nodo "${n.id}" pasa de ${nombreModelo(n.info.modeloId)} a ${nombreModelo(modelo)}: ${motivo}`
+    + (drenar && activasDe(n.id) > 0 ? ' (primero termina lo que tiene en curso)' : ''));
+}
+
+// Revisa la demanda y decide que nodos flexibles cambian de modelo. Se llama al encolar una
+// consulta, al despachar la cola y cada 1 s.
+function revisarFlexibles() {
+  const nodos = registro.listar();
+  if (!nodos.some((n) => n.info.posibles && n.info.posibles.length)) return;
+  const ahora = Date.now();
+  const listoCon = (modelo, salvo) => nodos.filter((o) => o !== salvo && !o.cambio && o.info.estado === 'listo' && o.info.modeloId === modelo);
+
+  for (const n of nodos) {
+    if (n.cambio && ahora - n.cambio.desde > cfg.maxCambioModeloMs) {
+      registro.anotar('fallo', n.id, `Nodo "${n.id}" no terminó de cambiar a ${nombreModelo(n.cambio.a)} en ${Math.round(cfg.maxCambioModeloMs / 1000)} s: sigue como estaba`);
+      n.cambio = null;
+    }
+  }
+
+  // Demanda en la cola por modelo: cuantas y desde cuando espera la mas vieja.
+  const esperando = new Map();
+  for (const e of cola) {
+    const d = esperando.get(e.modelo);
+    if (!d) esperando.set(e.modelo, { cantidad: 1, desde: e.llegada });
+    else d.cantidad++;
+  }
+  for (const [modelo, d] of esperando) {
+    if (nodos.some((n) => n.cambio && n.cambio.a === modelo)) continue; // ya hay uno cambiando a ese modelo
+    const escalar = listoCon(modelo).length > 0;
+    if (escalar && ahora - d.desde < cfg.escalarTrasMs) continue;
+    const candidatos = nodos
+      .filter((n) => !n.cambio && n.info.estado === 'listo' && n.penalizadoHasta <= ahora
+        && n.info.modeloId !== modelo && posiblesDe(n).includes(modelo))
+      .map((n) => ({
+        n,
+        ultimo: listoCon(n.info.modeloId, n).length === 0,
+        activas: activasDe(n.id),
+        velocidad: (n.info.posibles.find((p) => p.modeloId === modelo) || {}).tokensPorSegundo || 0,
+      }))
+      // Para sumar capacidad no se deja a otro modelo sin nodos. Si es el ultimo de su modelo,
+      // cambia solo libre o despues de minimoEnModeloMs con ese modelo.
+      .filter((c) => !(escalar && c.ultimo))
+      .filter((c) => !c.ultimo || (c.activas === 0 && !esperando.has(c.n.info.modeloId)) || ahora - c.n.modeloDesde >= cfg.minimoEnModeloMs)
+      .sort((a, b) => (a.ultimo - b.ultimo) || (a.activas - b.activas) || (b.velocidad - a.velocidad));
+    if (!candidatos.length) continue;
+    const c = candidatos[0];
+    const motivo = escalar
+      ? `${d.cantidad} ${d.cantidad === 1 ? 'consulta espera' : 'consultas esperan'} hace ${Math.round((ahora - d.desde) / 1000)} s y se suma capacidad`
+      : `${d.cantidad === 1 ? 'hay una consulta' : `hay ${d.cantidad} consultas`} de ${nombreModelo(modelo)} y ningún nodo lo tiene cargado`;
+    ordenarCambio(c.n, modelo, c.ultimo, motivo);
+  }
+
+  // Sin pedidos del modelo que cargo: vuelve a su modelo de siempre.
+  for (const n of nodos) {
+    const actual = n.info.modeloId;
+    if (n.cambio || !n.info.modeloBaseId || actual === n.info.modeloBaseId || n.info.estado !== 'listo') continue;
+    if (activasDe(n.id) > 0 || esperando.has(actual)) continue;
+    const quieto = ahora - Math.max(ultimaDemanda.get(actual) || 0, n.modeloDesde);
+    if (quieto < cfg.volverAlBaseTrasMs) continue;
+    ordenarCambio(n, n.info.modeloBaseId, true, `sin pedidos de ${nombreModelo(actual)} hace ${quieto < 120000 ? `${Math.round(quieto / 1000)} s` : `${Math.round(quieto / 60000)} min`}, vuelve a su modelo de siempre`);
+  }
+}
+setInterval(revisarFlexibles, 1000).unref();
+
+// Orden para el agente en la respuesta a su latido: cambiar de modelo, cuando ya puede hacerlo
+// (si drena, recien cuando termino lo que tenia en curso).
+function ordenPara(id) {
+  const n = registro.listar().find((x) => x.id === id);
+  if (!n || !n.cambio || (n.cambio.drenar && activasDe(n.id) > 0)) return null;
+  const p = n.info.posibles.find((x) => x.modeloId === n.cambio.a);
+  return p ? { tipo: 'cambiar_modelo', modelo: p.archivo } : null;
+}
 
 function estrategiaActual() { return estrategia; }
 
@@ -143,6 +245,7 @@ function soltar(espera) {
 
 // Se llama cuando se libera un slot o cambia la lista de nodos.
 function despacharCola() {
+  revisarFlexibles();
   for (let i = 0; i < cola.length;) {
     const espera = cola[i];
     const r = elegir(espera.peso, espera.excluidos, espera.modelo);
@@ -161,6 +264,7 @@ registro.alCambiar(despacharCola);
  * "excluidos" son los nodos donde esta consulta ya fallo; "modelo" es el id del modelo pedido.
  */
 function asignar(peso, excluidos, senal, modelo = cfg.modelos[0].id) {
+  ultimaDemanda.set(modelo, Date.now());
   return new Promise((resolver, rechazar) => {
     if (senal && senal.aborted) return rechazar(new ErrorBalanceo('cancelada', 'Consulta cancelada'));
     const r = elegir(peso, excluidos, modelo);
@@ -168,7 +272,7 @@ function asignar(peso, excluidos, senal, modelo = cfg.modelos[0].id) {
     if (r.motivo === 'sin_nodos') return rechazar(new ErrorBalanceo('sin_nodos', 'No hay nodos disponibles'));
     if (cola.length >= cfg.maxCola) return rechazar(new ErrorBalanceo('ocupado', 'Todos los nodos estan ocupados y la cola esta llena'));
 
-    const espera = { peso, excluidos, senal, modelo, resolver, rechazar };
+    const espera = { peso, excluidos, senal, modelo, resolver, rechazar, llegada: Date.now() };
     espera.temporizador = setTimeout(
       () => quitarDeCola(espera, new ErrorBalanceo('ocupado', 'Se agoto el tiempo de espera en la cola')),
       cfg.esperaMaxColaMs,
@@ -176,9 +280,10 @@ function asignar(peso, excluidos, senal, modelo = cfg.modelos[0].id) {
     espera.alAbortar = () => quitarDeCola(espera, new ErrorBalanceo('cancelada', 'Consulta cancelada'));
     if (senal) senal.addEventListener('abort', espera.alAbortar, { once: true });
     cola.push(espera);
+    revisarFlexibles();
   });
 }
 
 function enCola() { return cola.length; }
 
-module.exports = { ErrorBalanceo, ESTRATEGIAS, estrategiaActual, cambiarEstrategia, pesoDe, asignar, activasDe, pesoEnProceso, cargaRelativa, enCola };
+module.exports = { ErrorBalanceo, ESTRATEGIAS, estrategiaActual, cambiarEstrategia, pesoDe, asignar, activasDe, pesoEnProceso, cargaRelativa, enCola, ordenPara, puedeCargar };

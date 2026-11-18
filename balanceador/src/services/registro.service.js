@@ -7,6 +7,10 @@
  * otra version de llama.cpp u otro contexto se rechazan y quedan en una lista
  * aparte, solo para poder mostrarlos.
  *
+ * Nodos flexibles (agente 1.2.0): un nodo puede anunciar en "modelosPosibles" otros modelos de
+ * cluster.json que tiene descargados (uno cargado a la vez). El balanceador le pide cambiar de
+ * modelo segun la demanda (balanceo.service.js); mientras cambia ("cambio") no recibe consultas.
+ *
  * Lo unico que se guarda es el numero de cada nodo (tabla "nodos" de la base), para que
  * "Nodo 1" sea siempre el mismo equipo en la web aunque se reinicie el balanceador. No es
  * una lista de nodos: un equipo que no late no existe para el balanceador.
@@ -16,7 +20,8 @@ const cfg = require('../config');
 const nodoModel = require('../models/nodo.model');
 const { log } = require('../utils/log');
 
-const nodos = new Map();      // id -> { id, numero, info, primerLatido, ultimoLatido, penalizadoHasta, fallos, ultimoError, atendidas }
+const nodos = new Map();      // id -> { id, numero, info, primerLatido, ultimoLatido, penalizadoHasta, fallos, ultimoError, atendidas,
+                              //         modeloDesde, cambio: null | { a, de, desde, drenar, motivo } }
 const rechazados = new Map(); // id -> { id, gpu, motivo, ultimoLatido }
 const oyentes = [];           // funciones a llamar cuando cambia que nodos pueden atender
 const eventos = [];           // altas, bajas y cambios de estado, el mas nuevo primero
@@ -96,7 +101,24 @@ function sanear(l) {
     reinicios: numero(l.reinicios) || 0,
     segundosActivo: numero(l.segundosActivo) || 0,
     metricas: sanearMetricas(l.metricas),
+    modelosPosibles: Array.isArray(l.modelosPosibles) ? l.modelosPosibles.slice(0, 8) : [],
+    modeloBase: texto(l.modeloBase),
   };
+}
+
+// Modelos que puede cargar un nodo flexible: [{ modeloId, archivo, paralelo, tokensPorSegundo }].
+// Solo los de cluster.json; si no incluye el que tiene cargado, o hay uno solo, no es flexible.
+function posiblesDe(info) {
+  const vistos = new Set();
+  const lista = [];
+  for (const p of info.modelosPosibles) {
+    const m = p && modeloDeArchivo(texto(p.modelo));
+    const paralelo = p && numero(p.paralelo);
+    if (!m || vistos.has(m.id) || !Number.isInteger(paralelo) || paralelo < 1) continue;
+    vistos.add(m.id);
+    lista.push({ modeloId: m.id, archivo: m.archivo, paralelo, tokensPorSegundo: numero(p.tokensPorSegundo) });
+  }
+  return lista.length > 1 && vistos.has(info.modeloId) ? lista : [];
 }
 
 // Modelo de cluster.json que corresponde al archivo que anuncia el nodo (o undefined).
@@ -133,15 +155,20 @@ function recibirLatido(cuerpo) {
   }
   rechazados.delete(info.id);
   info.modeloId = modeloDeArchivo(info.modelo).id; // que modelo atiende este nodo
+  info.posibles = posiblesDe(info);
+  delete info.modelosPosibles;
+  const base = info.posibles.length && modeloDeArchivo(info.modeloBase);
+  info.modeloBaseId = info.posibles.length ? (base && info.posibles.some((p) => p.modeloId === base.id) ? base.id : info.posibles[0].modeloId) : null;
 
   const nodo = nodos.get(info.id);
   if (!nodo) {
     nodos.set(info.id, {
       id: info.id, numero: numeroDe(info.id), info, primerLatido: ahora, ultimoLatido: ahora,
-      penalizadoHasta: 0, fallos: 0, ultimoError: null, atendidas: 0,
+      penalizadoHasta: 0, fallos: 0, ultimoError: null, atendidas: 0, modeloDesde: ahora, cambio: null,
     });
     anotar('alta', info.id, `Nodo NUEVO: "${info.id}" | ${info.gpu || 'GPU desconocida'} | ${modeloDeArchivo(info.modelo).nombre} | ${info.paralelo} slots | `
-      + `${info.tokensPorSegundo || '?'} t/s | ${info.urlInferencia} | estado ${info.estado}`);
+      + `${info.tokensPorSegundo || '?'} t/s | ${info.urlInferencia} | estado ${info.estado}`
+      + (info.posibles.length ? ` | flexible: ${info.posibles.map((p) => modeloDeArchivo(p.archivo).nombre).join(' o ')}` : ''));
     avisar();
     return { ok: true };
   }
@@ -151,7 +178,16 @@ function recibirLatido(cuerpo) {
   if (antes.estado !== info.estado) anotar('estado', info.id, `Nodo "${info.id}": ${antes.estado} -> ${info.estado}`);
   // El nodo aviso que estaba mal y ahora avisa que se recupero: la penalizacion ya no hace falta.
   if (antes.estado !== 'listo' && info.estado === 'listo') nodo.penalizadoHasta = 0;
-  if (antes.modeloId !== info.modeloId) anotar('estado', info.id, `Nodo "${info.id}" cambió de modelo: ${modeloDeArchivo(antes.modelo).nombre} -> ${modeloDeArchivo(info.modelo).nombre}`);
+  if (antes.modeloId !== info.modeloId) {
+    nodo.modeloDesde = ahora;
+    if (!nodo.cambio) anotar('estado', info.id, `Nodo "${info.id}" cambió de modelo: ${modeloDeArchivo(antes.modelo).nombre} -> ${modeloDeArchivo(info.modelo).nombre}`);
+  }
+  // Cambio de modelo pedido por el balanceador: termina cuando el nodo late listo con el modelo nuevo.
+  if (nodo.cambio && info.modeloId === nodo.cambio.a && info.estado === 'listo') {
+    anotar('cambio', info.id, `Nodo "${info.id}" listo con ${modeloDeArchivo(info.modelo).nombre} (cambio de modelo en ${((ahora - nodo.cambio.desde) / 1000).toFixed(1)} s)`);
+    nodo.cambio = null;
+    avisar();
+  }
   if (antes.estado !== info.estado || antes.paralelo !== info.paralelo || antes.urlInferencia !== info.urlInferencia
     || antes.modeloId !== info.modeloId) avisar();
   return { ok: true };
@@ -176,7 +212,7 @@ function purgar() {
 function disponibles() {
   purgar();
   const ahora = Date.now();
-  return [...nodos.values()].filter((n) => n.info.estado === 'listo' && n.penalizadoHasta <= ahora);
+  return [...nodos.values()].filter((n) => n.info.estado === 'listo' && n.penalizadoHasta <= ahora && !n.cambio);
 }
 
 function anotarFallo(id, error) {
@@ -192,6 +228,8 @@ function anotarFallo(id, error) {
 // recibirLatido) o cuando pasa el tiempo; si no volvio, para entonces dejo de latir
 // y salio de la lista.
 function penalizar(id, error) {
+  // Se corto porque el nodo esta cambiando de modelo (lo pidio el balanceador): no es una falla.
+  if (nodos.get(id) && nodos.get(id).cambio) return;
   const nodo = anotarFallo(id, error);
   if (!nodo) return;
   nodo.penalizadoHasta = Date.now() + cfg.penalizacionMs;
@@ -217,4 +255,4 @@ function listarEventos(desde = 0) { return desde > 0 ? eventos.filter((e) => e.n
 // Revisa los vencimientos aunque nadie consulte, para que la baja quede en el log a tiempo.
 setInterval(purgar, 1000).unref();
 
-module.exports = { anotar, recibirLatido, disponibles, penalizar, anotarFallo, listar, listarRechazados, listarEventos, alCambiar };
+module.exports = { modeloDeArchivo, avisar, anotar, recibirLatido, disponibles, penalizar, anotarFallo, listar, listarRechazados, listarEventos, alCambiar };

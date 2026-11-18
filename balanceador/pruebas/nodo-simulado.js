@@ -21,6 +21,10 @@
  *   colgar        acepta la conexion y no responde nunca
  *   cortarAntes   corta la conexion antes del primer token
  *   cortarMitad   corta la conexion despues de 3 tokens
+ *
+ * Nodo flexible (como el agente 1.2.0): con la opcion "posibles" ([{ modelo, paralelo, tps }])
+ * anuncia esos modelos en el latido y obedece la orden "cambiar_modelo" de la respuesta: corta
+ * lo que estaba respondiendo, late "cargando" con el modelo nuevo y a los msCambio ms, "listo".
  */
 
 const http = require('http');
@@ -42,6 +46,10 @@ function crearNodoSimulado(opciones) {
     recibidas: 0,
     ultimoPedido: null,  // cuerpo de la ultima consulta recibida
     ultimoLatido: null,  // { estadoHttp, cuerpo } de la ultima respuesta del balanceador
+    posibles: opciones.posibles || null,
+    modeloBase: opciones.modeloBase || (opciones.posibles ? opciones.posibles[0].modelo : null),
+    cambios: [],         // modelos a los que cambio por orden del balanceador
+    msCambio: opciones.msCambio || 300,
   };
   const coordinador = opciones.coordinador || `http://127.0.0.1:${cluster.puertoBalanceador}`;
   const intervaloLatidoMs = opciones.intervaloLatidoMs || 3000;
@@ -176,13 +184,33 @@ function crearNodoSimulado(opciones) {
           reinicios: 0,
           segundosActivo: Math.round((Date.now() - inicio) / 1000),
           metricas: metricasSimuladas(),
+          ...(nodo.posibles ? {
+            modelosPosibles: nodo.posibles.map((p) => ({ modelo: p.modelo, paralelo: p.paralelo, tokensPorSegundo: p.tps })),
+            modeloBase: nodo.modeloBase,
+          } : {}),
         }),
         signal: AbortSignal.timeout(2000),
       });
       nodo.ultimoLatido = { estadoHttp: r.status, cuerpo: await r.json() };
+      const orden = nodo.ultimoLatido.cuerpo.orden;
+      if (orden && orden.tipo === 'cambiar_modelo') cambiarModelo(orden.modelo);
     } catch (e) {
       nodo.ultimoLatido = { estadoHttp: 0, cuerpo: { error: e.message } };
     }
+  }
+
+  function cambiarModelo(archivo) {
+    const p = (nodo.posibles || []).find((x) => x.modelo === archivo);
+    if (!p || nodo.cambiando || nodo.modelo === archivo) return;
+    nodo.cambiando = true;
+    nodo.cambios.push(archivo);
+    servidor.closeAllConnections(); // como llama-server cerrandose: corta lo que estaba respondiendo
+    nodo.modelo = p.modelo;
+    nodo.paralelo = p.paralelo;
+    nodo.tps = p.tps;
+    nodo.estado = 'cargando';
+    latir();
+    setTimeout(() => { nodo.cambiando = false; nodo.estado = 'listo'; latir(); }, nodo.msCambio);
   }
 
   let latidos = null;

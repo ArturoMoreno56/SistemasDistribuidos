@@ -14,5 +14,9 @@
   "muestreoMs": 2000,
   "historialMinutos": 60,
   "esperaContinuarMs": 30000,
-  "maxContinuaciones": 2
+  "maxContinuaciones": 2,
+  "minimoEnModeloMs": 60000,
+  "volverAlBaseTrasMs": 300000,
+  "escalarTrasMs": 15000,
+  "maxCambioModeloMs": 120000
 }

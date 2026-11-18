@@ -24,6 +24,14 @@ PRIMERA VEZ EN UN EQUIPO (sirve igual para el nodo 2, 3, 4...)
   Sin la opcion: el que ya tenia, o "rapido". "avanzado" (Qwen3 14B, ~9 GB) necesita una
   GPU de 15 GB o mas. Para volver al de siempre: bash instalar-nodo.sh --modelo rapido
 
+NODO FLEXIBLE (GPU de 16 GB: los dos modelos, uno a la vez)
+  INSTALAR.bat --flexible      (o: bash instalar-nodo.sh --flexible)
+  Descarga, verifica y mide todos los modelos de cluster.json que entran en la GPU y los
+  guarda en config.json ("modelosFlexibles"). El nodo arranca con Alan rapido y el
+  balanceador le pide cargar Alan avanzado cuando alguien lo pide (unos 10 s); sin pedidos
+  del avanzado por 5 minutos vuelve al rapido. Se recuerda en las proximas instalaciones;
+  para quitarlo: bash instalar-nodo.sh --sin-flexible. Necesita el agente 1.2.0.
+
 USAR EL NODO
   Iniciar:  doble clic en  nodo\iniciar-nodo.bat
             (dejar la ventana abierta; Ctrl+C para apagar)
@@ -66,7 +74,8 @@ ACTUALIZAR
   Si se cambia algo de cluster.json, reinstalar TODOS los nodos.
   Si solo cambio agente.js, alcanza con git pull y volver a abrir
   iniciar-nodo.bat. La version 1.1.1 corrige la velocidad con 2 o 3
-  consultas a la vez: conviene que todos los nodos la tengan.
+  consultas a la vez: conviene que todos los nodos la tengan. La 1.2.0
+  agrega el nodo flexible (ver arriba).
 
 IMPORTANTE
   - No editar los .sh con el Bloc de notas: si quedan con finales de linea

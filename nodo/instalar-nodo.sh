@@ -11,6 +11,11 @@
 #       bash instalar-nodo.sh --sin-benchmark     (salta la medicion de velocidad)
 #       bash instalar-nodo.sh --modelo avanzado   (sirve otro modelo de cluster.json "modelos";
 #                                                  sin la opcion, el que ya tenia, o el primero)
+#       bash instalar-nodo.sh --flexible          (nodo flexible: descarga y mide todos los
+#                                                  modelos que entran en su GPU; arranca con el
+#                                                  primero, o el de --modelo, y el balanceador le
+#                                                  pide cambiar segun la demanda. Se recuerda en
+#                                                  las proximas instalaciones; --sin-flexible lo quita)
 #       COORDINADOR=http://100.x.y.z:3000 bash instalar-nodo.sh   (otro coordinador)
 #       BACKEND=vulkan bash instalar-nodo.sh      (forzar Vulkan, plan B)
 #
@@ -36,9 +41,12 @@ MODELO_TAM_MIN=4000000000          # bytes; menos que esto = descarga incompleta
 
 SIN_BENCH=0
 MODELO_ID=""
+FLEXIBLE=""   # 1 = --flexible, 0 = --sin-flexible, vacio = como estaba
 while (( $# )); do
   case "$1" in
     --sin-benchmark) SIN_BENCH=1 ;;
+    --flexible) FLEXIBLE=1 ;;
+    --sin-flexible) FLEXIBLE=0 ;;
     --modelo) MODELO_ID="${2:-}"; [[ -n "$MODELO_ID" ]] || { echo "Falta el id despues de --modelo"; exit 1; }; shift ;;
     *) echo "Opcion desconocida: $1"; exit 1 ;;
   esac
@@ -122,21 +130,27 @@ CONTEXTO_POR_CONSULTA="${V[5]}"
 PUERTO_LLAMA="${V[6]}"
 PUERTO_AGENTE="${V[7]}"
 PUERTO_BALANCEADOR="${V[8]}"
-# Modelo que sirve este nodo (uno por nodo). Sin --modelo: el que ya tenia config.json, o el primero.
+# Nodo flexible: sin --flexible ni --sin-flexible, queda como estaba en config.json.
+if [[ -z "$FLEXIBLE" ]]; then
+  FLEXIBLE=$(node -e 'try{const c=require(process.argv[1]);console.log(Array.isArray(c.modelosFlexibles)&&c.modelosFlexibles.length>1?1:0)}catch{console.log(0)}' "$(cygpath -m "$KIT_DIR/config.json")")
+fi
+# Modelo que sirve este nodo (uno a la vez). Sin --modelo: el que ya tenia config.json, o el primero;
+# un nodo flexible arranca con el primero de la lista (el de siempre).
 VRAM_MODELO_MB=0
 PARALELO_MAX=4
 MODELO_NOMBRE_LINDO="$MODELO_ARCHIVO"
 ELEGIDO=$(node -e '
   const fs = require("fs");
-  const [rutaCluster, rutaConfig, pedido] = process.argv.slice(1);
+  const [rutaCluster, rutaConfig, pedido, flexible] = process.argv.slice(1);
   const c = JSON.parse(fs.readFileSync(rutaCluster, "utf8"));
   const lista = Array.isArray(c.modelos) && c.modelos.length ? c.modelos : null;
   if (!lista) process.exit(0); // cluster.json viejo: un solo modelo
   let previo = ""; try { previo = JSON.parse(fs.readFileSync(rutaConfig, "utf8")).modeloNombre || ""; } catch {}
+  if (flexible === "1") previo = "";
   const m = pedido ? lista.find((x) => x.id === pedido) : (lista.find((x) => x.archivo === previo) || lista[0]);
   if (!m) { console.error("   Modelo \"" + pedido + "\" desconocido. Opciones: " + lista.map((x) => x.id).join(", ")); process.exit(1); }
   console.log([m.id, m.repo, m.archivo, m.sha256, m.tamanoMinimo || 0, m.vramMinimaMB || 0, m.paraleloMaximo || 4, m.nombre || m.id].join("\n"));
-' "$(cygpath -m "$CLUSTER")" "$(cygpath -m "$KIT_DIR/config.json")" "$MODELO_ID") || falla "No se pudo elegir el modelo (ver arriba)."
+' "$(cygpath -m "$CLUSTER")" "$(cygpath -m "$KIT_DIR/config.json")" "$MODELO_ID" "$FLEXIBLE") || falla "No se pudo elegir el modelo (ver arriba)."
 if [[ -n "$ELEGIDO" ]]; then
   mapfile -t M <<<"$ELEGIDO"
   MODELO_ID="${M[0]}"; MODELO_REPO="${M[1]}"; MODELO_ARCHIVO="${M[2]}"; MODELO_SHA256="${M[3]}"
@@ -313,9 +327,10 @@ if (( VRAM_MB >= 11000 )); then PARALELO=4; else PARALELO=2; fi
 ok "$DISPOSITIVO = $GPU_NOMBRE ($VRAM_MB MiB) -> $PARALELO consultas en paralelo de $CONTEXTO_POR_CONSULTA tokens"
 
 # =====================================================================
-paso "7/9 Modelo $MODELO_ARCHIVO"
-MODELO="$MODELOS_DIR/$MODELO_ARCHIVO"
 tam() { stat -c %s "$1" 2>/dev/null || echo 0; }
+# Descarga (si falta) y verifica el modelo de MODELO_REPO/MODELO_ARCHIVO/MODELO_SHA256. Deja MODELO.
+preparar_modelo() {
+MODELO="$MODELOS_DIR/$MODELO_ARCHIVO"
 if (( $(tam "$MODELO") < MODELO_TAM_MIN )); then
   # Reusar el que ya bajo llama-server -hf, si existe
   CACHE=$(find "$(cygpath -u "${LOCALAPPDATA:-$USERPROFILE/AppData/Local}")/llama.cpp" -iname "*${MODELO_ARCHIVO}" 2>/dev/null | head -n1 || true)
@@ -350,10 +365,11 @@ else
   ok "Integridad verificada (sha256 igual al de cluster.json)"
 fi
 ok "Modelo listo ($(( $(tam "$MODELO") / 1048576 )) MiB)"
+}
 
-# =====================================================================
-paso "8/9 Velocidad del nodo (benchmark)"
-TPS=$(node -e 'try{const c=require(process.argv[1]);console.log(c.tokensPorSegundo||0)}catch{console.log(0)}' "$(cygpath -m "$BASE/config.json")")
+# Mide los tokens por segundo de MODELO. Deja TPS (si no se puede medir, el valor anterior: $1).
+medir_modelo() {
+TPS="${1:-0}"
 if (( SIN_BENCH == 1 )); then
   aviso "Omitido (--sin-benchmark)"
 elif curl -s --max-time 2 "http://127.0.0.1:$PUERTO_LLAMA/health" >/dev/null 2>&1; then
@@ -366,6 +382,58 @@ else
   NUEVO=$(node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const r=JSON.parse(s);const t=r.find(x=>x.n_gen>0);console.log(Math.round(t.avg_ts*10)/10)}catch{console.log(0)}})' <<<"$BENCH")
   if [[ "$NUEVO" != "0" ]]; then TPS="$NUEVO"; ok "$TPS tokens/s"; else aviso "No se pudo medir; se puede repetir mas tarde."; fi
 fi
+}
+
+# Velocidad medida antes para un archivo de modelo (config.json), para no perderla si no se mide.
+tps_previo() {
+  node -e 'try{const c=require(process.argv[1]);const a=process.argv[2];
+    const f=(c.modelosFlexibles||[]).find(m=>m.modeloNombre===a);
+    console.log(f&&f.tokensPorSegundo?f.tokensPorSegundo:(c.modeloNombre===a&&c.tokensPorSegundo)||0)}catch{console.log(0)}' \
+    "$(cygpath -m "$BASE/config.json")" "$1"
+}
+
+paso "7/9 Modelo $MODELO_ARCHIVO"
+preparar_modelo
+paso "8/9 Velocidad del nodo (benchmark)"
+medir_modelo "$(tps_previo "$MODELO_ARCHIVO")"
+
+# Nodo flexible: los demas modelos de cluster.json que entran en esta GPU, cada uno descargado,
+# verificado y medido. Van a config.json en "modelosFlexibles" (el de siempre primero).
+FLEXIBLES="[]"
+if (( FLEXIBLE == 1 )); then
+  paso "8b/9 Nodo flexible: otros modelos"
+  BASE_ARCHIVO="$MODELO_ARCHIVO"; BASE_PARALELO="$PARALELO"; BASE_TPS="$TPS"
+  ENTRADAS=("modelos/$BASE_ARCHIVO|$BASE_ARCHIVO|$BASE_PARALELO|${BASE_TPS:-0}")
+  OTROS=$(node -e '
+    const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    for (const m of c.modelos || []) {
+      if (m.archivo === process.argv[2] || (m.vramMinimaMB || 0) > +process.argv[3]) continue;
+      console.log([m.repo, m.archivo, m.sha256, m.tamanoMinimo || 0, m.paraleloMaximo || 4, m.nombre || m.id].join("|"));
+    }' "$(cygpath -m "$CLUSTER")" "$BASE_ARCHIVO" "$VRAM_MB")
+  while IFS='|' read -r O_REPO O_ARCHIVO O_SHA O_TAM O_PMAX O_NOMBRE; do
+    [[ -n "$O_ARCHIVO" ]] || continue
+    echo "   $O_NOMBRE ($O_ARCHIVO)"
+    MODELO_REPO="$O_REPO"; MODELO_ARCHIVO="$O_ARCHIVO"; MODELO_SHA256="$O_SHA"
+    (( O_TAM > 0 )) && MODELO_TAM_MIN=$O_TAM
+    if (( VRAM_MB >= 11000 )); then O_PAR=4; else O_PAR=2; fi
+    (( O_PAR > O_PMAX )) && O_PAR=$O_PMAX
+    preparar_modelo
+    medir_modelo "$(tps_previo "$O_ARCHIVO")"
+    ENTRADAS+=("modelos/$O_ARCHIVO|$O_ARCHIVO|$O_PAR|${TPS:-0}")
+  done <<<"$OTROS"
+  # Lo que sigue (config.json) usa el modelo de siempre
+  MODELO_ARCHIVO="$BASE_ARCHIVO"; PARALELO="$BASE_PARALELO"; TPS="$BASE_TPS"
+  if (( ${#ENTRADAS[@]} > 1 )); then
+    FLEXIBLES=$(printf '%s\n' "${ENTRADAS[@]}" | node -e '
+      let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify(s.trim().split("\n").map(l=>{
+        const [modelo, modeloNombre, paralelo, tps] = l.split("|");
+        return { modelo, modeloNombre, paralelo: +paralelo, tokensPorSegundo: +tps };
+      }))));')
+    ok "Nodo flexible: $(( ${#ENTRADAS[@]} )) modelos (arranca con $BASE_ARCHIVO)"
+  else
+    aviso "En esta GPU ($VRAM_MB MiB) no entra otro modelo de cluster.json: el nodo queda con uno solo."
+  fi
+fi
 
 # =====================================================================
 paso "9/9 Configuracion y firewall"
@@ -377,6 +445,8 @@ node -e '
   const nuevo = JSON.parse(json);
   let viejo = {}; try { viejo = JSON.parse(fs.readFileSync(ruta, "utf8")); } catch {}
   if (Array.isArray(viejo.argumentosExtra)) nuevo.argumentosExtra = viejo.argumentosExtra;
+  const flexibles = JSON.parse(process.argv[3]);
+  if (flexibles.length > 1) nuevo.modelosFlexibles = flexibles;
   fs.writeFileSync(ruta, JSON.stringify(nuevo, null, 2) + "\n");
 ' "$(cygpath -m "$BASE/config.json")" "$(node -e 'console.log(JSON.stringify({
     id: process.argv[1], gpu: process.argv[2], backend: process.argv[3], vramMB: +process.argv[4],
@@ -388,7 +458,7 @@ node -e '
     coordinador: process.argv[16]
   }))' "$NODO_ID" "$GPU_NOMBRE" "$BACKEND" "$VRAM_MB" "$DISPOSITIVO" "$IP_TS" \
        "$LLAMA_TAG" "llama.cpp/llama-server.exe" "modelos/$MODELO_ARCHIVO" "$MODELO_ARCHIVO" \
-       "$CONTEXTO_POR_CONSULTA" "$PARALELO" "${TPS:-0}" "$PUERTO_LLAMA" "$PUERTO_AGENTE" "$COORDINADOR")"
+       "$CONTEXTO_POR_CONSULTA" "$PARALELO" "${TPS:-0}" "$PUERTO_LLAMA" "$PUERTO_AGENTE" "$COORDINADOR")" "$FLEXIBLES"
 ok "config.json generado"
 
 # Firewall: puertos del nodo en todos los equipos; el del balanceador solo en el coordinador.

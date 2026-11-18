@@ -2,6 +2,52 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+Descripcion completa del proyecto (para armar la documentacion final): `DESCRIPCION_PROYECTO.md` en la raiz.
+
+## 18/11/2026 (tarde) - Nodos flexibles y formulas en el chat (balanceador 0.12.0, agente 1.2.0)
+
+Pedido de Arturo: que la 5060 Ti no quede solo para Alan avanzado (el avanzado no era distribuido y el rapido perdia la GPU mas rapida). Ahora un nodo de 16 GB es **flexible**: atiende el rapido y carga el avanzado cuando se pide.
+
+- Instalador `--flexible`: descarga, verifica y mide los modelos que entran en la GPU (`modelosFlexibles` en `config.json`). Probado en la PC de Arturo: 85,6 t/s (7B, 4 slots) y 44,9 t/s (14B, 2 slots).
+- Agente 1.2.0: anuncia `modelosPosibles` y `modeloBase`; obedece `orden: cambiar_modelo` en la respuesta al latido (cierra y abre llama-server con el otro modelo).
+- Balanceador: reglas de cambio en `balanceo.service.js` (detalle en `DESCRIPCION_PROYECTO.md`, seccion 6.5, y en `balanceador/LEEME.txt`). Claves nuevas en `config/balanceador.json`: `minimoEnModeloMs`, `volverAlBaseTrasMs`, `escalarTrasMs`, `maxCambioModeloMs`. `/api/modelos` informa `bajoDemanda`; `/api/estado`, `modelosPosibles`, `modeloBase` y `cambio` de cada nodo.
+- Web: tarjeta "flexible" y "Cambiando a ..." en Nodos, eventos "Cambio de modelo"; en el chat "Se prepara al pedirlo" y "Preparando Alan avanzado..." mientras espera; en la prueba de carga "(se carga al pedirlo)".
+- Probado con la 5060 Ti real y un balanceador de prueba: rapido 0,4 s; primer avanzado 9,1 s (cambio 8,5 s); avanzado cargado 0,1 s; vuelta al rapido con el nodo libre 5,3 s; respuesta larga del rapido + pedido del avanzado: la larga termino entera y despues cambio (el avanzado espero 16 s); sin pedidos, volvio solo al rapido. Prueba automatica nueva con nodos simulados (un nodo que no es el ultimo de su modelo cambia enseguida y la respuesta que tenia sigue en otro, sin repetir): 45 pruebas.
+- Formulas: KaTeX 0.16.11 + mhchem (MIT, `publico/vendor/katex/`, sha1 del paquete verificado con npm) en salida MathML. El prompt pide LaTeX (`$...$`, `$$...$$`, `\ce{}`). Probado en Edge con el 14B real: cuadratica, gravitacion y combustion del metano con sus simbolos, sin errores de consola, sin desborde a 375 px. En Word quedan como texto LaTeX.
+- Pendiente: reinstalar el nodo de Ariel con `INSTALAR.bat --flexible` y probar el cambio en la RX 9060 XT (Vulkan).
+
+## 18/11/2026 (cierre) - Estado actual del sistema
+
+### Estado revisado en el servidor
+
+- Balanceador **0.11.0** (commit `65d04c6`) activo en `alan-balanceador` (100.81.231.29) como servicio de systemd, sin reinicios inesperados ni errores en el log. Base con esquema 3 (`usuarios.instrucciones`).
+- Nodos conectados: solo el **nodo 1** (pcarturomesa, RTX 5060 Ti, agente 1.1.1), sirviendo **Alan avanzado** (Qwen3 14B, 2 slots, 44,9 t/s), `listo`. Ningun nodo rechazado.
+- **Alan rapido (Qwen2.5 7B): 0 nodos.** El nodo 2 (pc-ariel, RX 9060 XT) esta apagado y el nodo 3 (RTX 3060 de Guillermo) tampoco esta conectado.
+- Ultima consulta real: avanzado, primer token 1,1 s, respuesta en 5,6 s, 43,6 t/s.
+- 44 pruebas automaticas del balanceador bien.
+
+### Problema detectado, sin arreglar
+
+- El chat tiene **Alan rapido como modelo por defecto**. Hoy no lo atiende ningun nodo: quien escribe sin cambiar el selector recibe "sin nodos" hasta elegir Alan avanzado. Arreglo propuesto: si el modelo elegido no tiene nodos, elegir solo uno que si tenga (como ya hace la pagina de prueba de carga). Se resuelve tambien encendiendo el nodo 2 o el 3.
+
+### Lo que todavia no se probo
+
+- Alan rapido (7B) con los cambios del 17 y 18/11: documentos en tarjeta, guia de documentos, instrucciones del perfil, continuacion a mitad.
+- Abrir los .docx en Word por automatizacion (en esta PC Word se cuelga); se verificaron con python-docx.
+- Medicion con 1 nodo y apagar un nodo en vivo con los 3 nodos reales conectados.
+
+### Pendientes vigentes (reemplaza las listas de las entradas anteriores)
+
+1. Encender los nodos 2 y 3 y correr las mediciones con 1, 2 y 3 nodos (`evaluacion/carga.js --etiqueta N-nodos`), y la caida en vivo de un nodo (demo, puntos 3 y 4).
+2. Elegir el modelo de la nube y correr `evaluacion/comparacion.js` (RF-36).
+3. Modelo por defecto del chat cuando no tiene nodos (ver arriba).
+4. Decidir si queda el modelo avanzado: hoy solo lo atiende el nodo 1, y ese nodo ya no suma al 7B (CLAUDE.md, seccion 14).
+5. Decidir si se aplica la gramatica contra el desvio al chino.
+6. Decidir si entra la parte multiagente (Red de Contratos) o va a fuera de alcance.
+7. Red: el puerto 3000 del servidor tambien responde en la red local (ufw inactivo) y existe el acceso publico por playit + Caddy. Si se mantiene, cambiar las claves de prueba antes de compartir el enlace.
+8. Cambiar la clave no cierra las sesiones abiertas (la cookie no depende de la clave). Aceptable para el MVP.
+9. Documentacion final (a partir de `DESCRIPCION_PROYECTO.md`) y ensayo de la demo con video de respaldo.
+
 ## 18/11/2026 - Prueba de carga desde la web (balanceador 0.11.0)
 
 - Pagina /carga (boton "Prueba de carga" en Nodos): usuarios a la vez (1-32), preguntas por usuario (1-10), modelo, largo de cada respuesta (200/400/800 tokens) y preguntas de prueba (las 16 de evaluacion/preguntas.json marcadas por defecto, con insignia corta/larga, y propias, una por linea).

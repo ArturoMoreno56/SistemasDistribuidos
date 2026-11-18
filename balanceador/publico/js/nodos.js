@@ -24,7 +24,7 @@
     sin_respuesta: ['critico', 'Sin respuesta'],
     caido: ['critico', 'Caído'],
   };
-  const EVENTOS = { alta: 'Alta', baja: 'Baja', estado: 'Cambio de estado', fallo: 'Fallo', rechazo: 'Rechazo', estrategia: 'Balanceo' };
+  const EVENTOS = { alta: 'Alta', baja: 'Baja', estado: 'Cambio de estado', fallo: 'Fallo', rechazo: 'Rechazo', estrategia: 'Balanceo', cambio: 'Cambio de modelo' };
   // Que hace cada estrategia de balanceo (RF-27), debajo del selector
   const ESTRATEGIAS = {
     'carga-relativa': 'Cada consulta va al nodo que queda con menos trabajo en relación con su velocidad.',
@@ -188,7 +188,13 @@
     const lista = datos.ultimo && datos.ultimo.balanceador.modelos;
     const m = lista && lista.find((x) => x.id === n.modeloId);
     if (!m) return n.modelo || null;
-    return m.descripcion ? `${m.nombre} (${m.descripcion})` : m.nombre;
+    const nombre = m.descripcion ? `${m.nombre} (${m.descripcion})` : m.nombre;
+    // Nodo flexible: carga el modelo que se pide (uno a la vez)
+    return n.modelosPosibles && n.modelosPosibles.length > 1 ? `${nombre} · flexible` : nombre;
+  }
+  function soloNombre(id) {
+    const lista = datos.ultimo && datos.ultimo.balanceador.modelos;
+    return ((lista && lista.find((x) => x.id === id)) || { nombre: id }).nombre;
   }
 
   function actualizarTarjeta(t, n) {
@@ -199,9 +205,11 @@
       nombreModelo(n), // que modelo sirve el nodo (cada nodo sirve uno)
     ].filter(Boolean).join(' · ');
 
-    const clave = n.penalizado ? 'penalizado' : n.estado;
+    const clave = n.cambio ? `cambio-${n.cambio.a}-${n.cambio.drenando ? 'drena' : n.estado}` : n.penalizado ? 'penalizado' : n.estado;
     if (clave !== t.estadoActual) {
-      const [tono, etiqueta] = ESTADOS[clave] || ['inactivo', clave];
+      const [tono, etiqueta] = n.cambio
+        ? ['aviso', n.cambio.drenando ? `Termina lo suyo y pasa a ${soloNombre(n.cambio.a)}` : `Cambiando a ${soloNombre(n.cambio.a)}`]
+        : ESTADOS[clave] || ['inactivo', clave];
       t.estado.replaceChildren(indicadorDeEstado(tono, etiqueta));
       t.estadoActual = clave;
     }

@@ -50,6 +50,10 @@ const CONFIG_PRUEBA = {
   penalizacionMs: 2500,
   esperaContinuarMs: 1000,
   muestreoMs: 300,
+  minimoEnModeloMs: 1500,
+  volverAlBaseTrasMs: 2500,
+  escalarTrasMs: 1000,
+  maxCambioModeloMs: 5000,
 };
 
 // Los usuarios que crea el balanceador la primera vez (scripts/semilla.js)
@@ -732,6 +736,56 @@ async function principal() {
       }
     });
 
+    await prueba('nodo flexible: carga el modelo que se pide, corta y pasa lo que tenia a otro nodo, y vuelve a su modelo', async () => {
+      await reposo();
+      const cluster = require(require('path').resolve(__dirname, '..', '..', 'cluster.json'));
+      const [rapido, avanzado] = cluster.modelos;
+      const F = await crear({
+        id: 'simF', puerto: 18088, tps: 200, paralelo: 2, modelo: rapido.archivo, msCambio: 400,
+        posibles: [{ modelo: rapido.archivo, paralelo: 2, tps: 200 }, { modelo: avanzado.archivo, paralelo: 1, tps: 80 }],
+      });
+      try {
+        await esperar(async () => (await nodoEnEstado('simF'))?.estado === 'listo', 'simF aparece');
+        const n = await nodoEnEstado('simF');
+        assert.deepStrictEqual(n.modelosPosibles, ['rapido', 'avanzado']);
+        assert.strictEqual(n.modeloBase, 'rapido');
+        assert.strictEqual(n.modeloId, 'rapido');
+        const avz = (await api('/api/modelos')).cuerpo.modelos.find((m) => m.id === 'avanzado');
+        assert.strictEqual(avz.nodos, 0);
+        assert.strictEqual(avz.bajoDemanda, 1, 'el avanzado se puede cargar al pedirlo');
+
+        // Una respuesta larga del rapido va a simF (el mas rapido). Mientras escribe, se pide el
+        // avanzado: simF no es el ultimo del rapido, asi que cambia enseguida y lo suyo sigue en otro.
+        let enF = false;
+        const largo = chat({ tokens: 500, alEvento: (e) => { if (e.tipo === 'inicio' && e.nodo === 'simF') enF = true; } });
+        await esperar(async () => enF && F.activas > 0, 'la respuesta larga empieza en simF');
+        const avanzadoR = await chat({ modelo: 'avanzado' });
+        assert.strictEqual(avanzadoR.estadoHttp, 200, JSON.stringify(avanzadoR.cuerpo));
+        assert.strictEqual(avanzadoR.fin.nodo, 'simF');
+        assert.strictEqual(avanzadoR.fin.modelo, 'avanzado');
+        assert.deepStrictEqual(F.cambios, [avanzado.archivo]);
+        // Con el avanzado cargado, el rapido no va a simF
+        assert.notStrictEqual((await chat()).fin.nodo, 'simF', 'rapido con simF en el avanzado');
+        const r = await largo;
+        assert.ok(r.fin && !r.error, `la respuesta cortada por el cambio termina en otro nodo: ${JSON.stringify(r.error)}`);
+        assert.notStrictEqual(r.fin.nodo, 'simF', 'la respuesta cortada termina en otro nodo');
+        const completa = ['señor', ...Array.from({ length: 499 }, (_, k) => `p${k + 2}`)].join(' ') + ' ';
+        assert.strictEqual(r.texto, completa, 'sin repetir ni perder texto');
+        const e = await estado();
+        assert.ok(e.eventos.some((x) => x.tipo === 'cambio' && /pasa de Alan rápido a Alan avanzado/.test(x.texto)));
+        assert.ok(e.eventos.some((x) => x.tipo === 'cambio' && /listo con Alan avanzado/.test(x.texto)));
+        assert.ok(!e.nodos.find((x) => x.id === 'simF').penalizado, 'cortar por el cambio no es una falla del nodo');
+
+        // Sin pedidos del avanzado, vuelve solo a su modelo de siempre
+        await esperar(async () => { const x = await nodoEnEstado('simF'); return x.modeloId === 'rapido' && !x.cambio && x.estado === 'listo'; },
+          'simF vuelve al rapido', 10000);
+        assert.deepStrictEqual(F.cambios, [avanzado.archivo, rapido.archivo]);
+      } finally {
+        await F.cerrar();
+        await esperar(async () => !(await estado()).nodos.some((x) => x.id === 'simF'), 'simF sale de la lista', 15000);
+      }
+    });
+
     // ---------- Fallas ----------
     await prueba('reintento: error del nodo antes del primer token -> responde otro nodo (RF-25)', async () => {
       await reposo();
@@ -1109,7 +1163,7 @@ async function principal() {
         assert.ok(!/<script(?![^>]*\bsrc=)/.test(r.cuerpo), `${ruta} no puede tener scripts en linea`);
         assert.ok(!/\sstyle=|<style/.test(r.cuerpo), `${ruta} no puede tener estilos en linea`);
       }
-      for (const ruta of ['/js/comun.js', '/js/chat.js', '/js/nodos.js', '/js/consumo.js', '/js/perfil.js', '/js/tema.js', '/js/carga.js', '/estilos.css']) {
+      for (const ruta of ['/js/comun.js', '/js/chat.js', '/js/nodos.js', '/js/consumo.js', '/js/perfil.js', '/js/tema.js', '/js/carga.js', '/vendor/katex/katex.min.js', '/vendor/katex/mhchem.min.js', '/estilos.css']) {
         assert.strictEqual((await api(ruta)).estadoHttp, 200, ruta);
       }
       assert.strictEqual((await api('/..%2fservidor.js')).estadoHttp, 404);

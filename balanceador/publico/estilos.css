@@ -654,6 +654,19 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .prosa ul, .prosa ol { padding-left: var(--e6); }
 .prosa li + li { margin-top: var(--e1); }
 .prosa h4 { margin-top: var(--e4); }
+/* Formulas (KaTeX en MathML, chat.js): las dibuja el navegador con su fuente matematica */
+.formula math { font-size: 1.08em; }
+.formula-bloque {
+  display: block;
+  margin: var(--e3) 0;
+  padding: var(--e1) 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+}
+.formula-bloque math { display: block math; }
+.formula-texto { font-family: var(--fuente-mono); font-size: var(--texto-secundario); white-space: pre-wrap; }
+
 .prosa code {
   padding: 0 var(--e1);
   border-radius: var(--radio-chico);
