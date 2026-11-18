@@ -773,6 +773,12 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   .tarjeta-documento.redactando .tarjeta-documento-icono { animation: latir 1.4s ease-in-out infinite; }
   @keyframes latir { 50% { opacity: 0.45; } }
 }
+/* Mientras Alan escribe un documento: indicador; la tarjeta aparece al terminar */
+.documento-espera .documento-espera-cuenta { color: var(--tinta-tenue); font-variant-numeric: tabular-nums; }
+.documento-espera .documento-espera-cuenta:empty { display: none; }
+.documento-espera .documento-espera-cuenta::before { content: "· "; }
+/* Recuadro "> nota" en las respuestas */
+.prosa blockquote { padding: var(--e3) var(--e4); border-left: 3px solid var(--acento); border-radius: 0 var(--radio) var(--radio) 0; background: var(--acento-lavado); color: var(--tinta); }
 /* Tablas en las respuestas y en los documentos */
 .tabla-texto { max-width: 100%; overflow-x: auto; border: 1px solid var(--borde); border-radius: var(--radio); }
 .tabla-texto table { width: 100%; border-collapse: collapse; font-size: var(--texto-secundario); }
@@ -780,11 +786,33 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .tabla-texto th { background: var(--superficie-hundida); color: var(--tinta); font-weight: var(--peso-fuerte); white-space: nowrap; }
 .tabla-texto tr:last-child td { border-bottom: 0; }
 .prosa hr { height: 0; border: 0; border-top: 1px solid var(--borde); }
-/* En la vista de hoja (Word y PDF) y al imprimir, los titulos se ven por nivel */
-:is(.archivo-vista-hoja, .impresion) .titulo-1 { font-size: 1.6em; line-height: 1.25; }
-:is(.archivo-vista-hoja, .impresion) .titulo-2 { font-size: 1.25em; }
-:is(.archivo-vista-hoja, .impresion) .titulo-3 { font-size: 1.05em; }
-:is(.archivo-vista-hoja, .impresion) .prosa > .titulo-1:first-child { padding-bottom: var(--e2); border-bottom: 1px solid var(--borde-fuerte); }
+/* La hoja (vista previa de Word y PDF, e impresion): papel blanco en los dos temas, con la
+   tipografia y los colores de la plantilla (las mismas de archivos.js, PLANTILLAS). */
+.hoja {
+  --tinta: #262626; --tinta-suave: #4a4a4a; --tinta-tenue: #7f7f7f; --borde: #dcdcdc; --borde-fuerte: #c4c4c4;
+  --superficie-hundida: #f3f1ec; --superficie-alta: #fff; --acento-lavado: var(--doc-nota);
+  max-width: 46rem;
+  color: var(--tinta);
+  font-family: var(--doc-texto);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.plantilla-clasica { --doc-titulos: Cambria, Georgia, "Times New Roman", serif; --doc-texto: Calibri, Carlito, "Segoe UI", sans-serif; --doc-color: #1f2a44; --doc-acento: #8c7a5b; --doc-cabecera: #1f2a44; --doc-texto-cabecera: #fff; --doc-alterna: #f6f3ec; --doc-nota: #f4efe4; }
+.plantilla-moderna { --doc-titulos: "Calibri Light", Calibri, Carlito, "Segoe UI", sans-serif; --doc-texto: Calibri, Carlito, "Segoe UI", sans-serif; --doc-color: #0f4c5c; --doc-acento: #1f8a70; --doc-cabecera: #1f8a70; --doc-texto-cabecera: #fff; --doc-alterna: #eef6f3; --doc-nota: #e6f2ee; }
+.plantilla-sencilla { --doc-titulos: Calibri, Carlito, "Segoe UI", sans-serif; --doc-texto: Calibri, Carlito, "Segoe UI", sans-serif; --doc-color: #222; --doc-acento: #777; --doc-cabecera: #ededed; --doc-texto-cabecera: #222; --doc-alterna: #f7f7f7; --doc-nota: #f1f1f1; }
+.hoja :is(h4) { color: var(--doc-color); font-family: var(--doc-titulos); }
+.hoja .titulo-1 { margin-bottom: 0; padding-bottom: var(--e2); border-bottom: 2px solid var(--doc-acento); font-size: 1.9em; font-weight: 400; line-height: 1.2; }
+.hoja .titulo-2 { margin-top: var(--e6); padding-bottom: 2px; border-bottom: 1px solid var(--doc-acento); font-size: 1.3em; }
+.hoja .titulo-3 { color: var(--doc-acento); font-size: 1.08em; }
+.plantilla-sencilla.hoja .titulo-3 { color: var(--doc-color); }
+.prosa.hoja > p.hoja-fecha { margin-top: var(--e2); color: var(--tinta-tenue); font-size: 0.85em; }
+.hoja blockquote { border-left-color: var(--doc-acento); background: var(--doc-nota); }
+.hoja .tabla-texto { border-color: var(--borde); }
+.hoja .tabla-texto th { background: var(--doc-cabecera); color: var(--doc-texto-cabecera); }
+.hoja .tabla-texto tbody tr:nth-child(even) td { background: var(--doc-alterna); }
+.archivo-vista-hoja .hoja { margin: 0 auto; padding: var(--e8, 40px) var(--e6); background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.archivo-campo-plantilla { flex: 1 1 100%; }
+.archivo-campo-plantilla[hidden] { display: none; }
 /* Debajo de la respuesta: guardarla como documento y la nota */
 .mensaje-acciones { display: flex; align-items: center; gap: var(--e2); margin-left: calc(-1 * var(--e3)); }
 .mensaje-acciones .mensaje-meta:first-child { margin-left: var(--e3); }
@@ -1009,20 +1037,47 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   .archivo-vista-hoja { padding: var(--e4); }
 }
 
+/* Aviso de version nueva (comun.js) */
+.aviso-version {
+  position: fixed;
+  z-index: 50;
+  bottom: var(--e4);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--e4);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: var(--e3) var(--e3) var(--e3) var(--e4);
+  transform: translateX(-50%);
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--radio);
+  background: var(--superficie-alta);
+  box-shadow: var(--sombra-3);
+  color: var(--tinta);
+  font-size: var(--texto-secundario);
+}
+
 /* ---------- 9. Impresion (respuesta guardada como PDF) ----------
    Solo se imprime el documento armado en #impresion, en negro sobre blanco. */
 .impresion[hidden] { display: none; }
 @media print {
-  body.imprimiendo { display: block; height: auto; min-height: 0; overflow: visible; background: #fff; color: #000; }
+  body.imprimiendo { -webkit-print-color-adjust: exact; print-color-adjust: exact; display: block; height: auto; min-height: 0; overflow: visible; background: #fff; color: #000; }
   body.imprimiendo > :not(.impresion) { display: none !important; }
   body.imprimiendo .impresion { display: block; font-size: 11pt; line-height: 1.5; }
+  .impresion .hoja { max-width: none; font-size: 11pt; }
+  .impresion .hoja .titulo-1 { margin-top: 0; }
+  .impresion .hoja :is(.titulo-2, .titulo-3) { break-after: avoid; }
+  .impresion blockquote { break-inside: avoid; }
+  /* Pie con el numero de pagina (Chrome y Edge 131 o posterior) */
+  @page { margin: 2cm 2cm 2.2cm; @bottom-center { content: "Página " counter(page) " de " counter(pages); color: #8c8c8c; font-size: 8.5pt; font-family: Calibri, Carlito, sans-serif; } }
   .impresion .prosa code, .impresion .bloque-codigo { background: #f3f1ec; color: #000; }
   .impresion .bloque-codigo { break-inside: avoid; border-color: #ccc; }
   .impresion .bloque-codigo-cabecera { color: #444; border-color: #ccc; padding: 2pt 8pt; }
   .impresion pre { white-space: pre-wrap; }
   .impresion h4 { break-after: avoid; }
   .impresion .tabla-texto { overflow: visible; border-color: #ccc; }
-  .impresion .tabla-texto th { background: #f3f1ec; color: #000; }
+  .impresion .tabla-texto th { background: var(--doc-cabecera, #f3f1ec); color: var(--doc-texto-cabecera, #000); }
   .impresion .tabla-texto :is(th, td) { border-color: #ccc; }
   .impresion tr { break-inside: avoid; }
 }

@@ -55,7 +55,21 @@ DOCUMENTOS ADJUNTOS
   las preguntas siguientes aunque se recorten mensajes mas nuevos. Una consulta con
   documento pesa mas y el balanceo la manda al nodo con mas capacidad libre.
 
+RESPUESTAS SIN CORTES
+  Si un nodo se cae a mitad de una respuesta, la respuesta sigue en otro nodo del mismo
+  modelo, o en el mismo cuando se recupera (espera hasta esperaContinuarMs, 30 s): lo ya
+  escrito se manda como respuesta empezada del asistente y llama-server la continua, sin
+  repetir. El usuario no ve el corte. Si una respuesta llega al largo maximo, se pide la
+  continuacion de la misma forma hasta maxContinuaciones (2) veces, mientras entre en el
+  contexto. Solo si no aparece ningun nodo llega el error "cortada".
+
 CREAR ARCHIVOS (DESCARGAR LO QUE ESCRIBE ALAN)
+  Plantillas para Word y PDF: Clasica, Moderna y Sencilla (se elige en la vista previa y se
+  recuerda). Encabezado con el titulo, pie "Pagina X de Y", fecha bajo el titulo, tablas con
+  color, recuadros para las lineas "> nota". La vista previa es una hoja blanca con la
+  plantilla. Si el pedido habla de un documento (o trae uno adjunto), el balanceador agrega
+  al prompt la guia "guiaDocumentos" de config/alan.json (como escribir informes, cartas,
+  CV, actas...), solo si entra en el contexto.
   Documentos (como Claude o Gemini): si el usuario pide un informe, una carta, un plan...,
   el prompt le pide a Alan escribirlo en un bloque ```documento <titulo> ... ```. El chat
   no muestra ese texto: muestra una tarjeta con el titulo y el largo ("Redactando..."

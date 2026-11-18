@@ -66,8 +66,26 @@ window.Alan = (() => {
       if (e.name === 'AbortError') throw e;
       throw new ErrorApi(0, 'sin_conexion', SIN_CONEXION);
     }
+    revisarVersion(respuesta);
     if (!respuesta.ok) throw await errorDe(respuesta);
     return respuesta.json();
+  }
+
+  /*
+   * Version nueva: el balanceador manda su version en cada respuesta (X-Alan-Version). Si
+   * cambia mientras la pagina esta abierta, la pagina sigue con el codigo viejo hasta que se
+   * recarga: se avisa una vez, con un boton para recargar.
+   */
+  let versionInicial = null;
+  function revisarVersion(respuesta) {
+    const version = respuesta.headers.get('X-Alan-Version');
+    if (!version) return;
+    if (versionInicial === null) { versionInicial = version; return; }
+    if (version === versionInicial || document.querySelector('.aviso-version')) return;
+    const recargar = crear('button', { type: 'button', clase: 'boton boton-primario', texto: 'Recargar' });
+    recargar.addEventListener('click', () => location.reload());
+    document.body.append(crear('div', { clase: 'aviso-version', role: 'status' },
+      crear('span', { texto: 'Alan se actualizó. Recargue la página para usar la versión nueva.' }), recargar));
   }
 
   // ---------- Barra superior ----------

@@ -6,8 +6,13 @@
  * con OpenAI y respuesta por SSE. El agente del nodo no esta en este camino.
  *
  *   - Fallo ANTES del primer token: se penaliza al nodo y se reintenta en otro.
- *   - Fallo A MITAD de la respuesta: error al usuario, que reintenta. No se reanuda.
- *     El nodo tambien queda penalizado, asi la consulta siguiente no va a parar ahi.
+ *   - Fallo A MITAD de la respuesta: el nodo queda penalizado y la respuesta SIGUE en otro
+ *     nodo del mismo modelo (o en el mismo cuando se recupera), sin repetir lo escrito: lo
+ *     recibido va como ultimo mensaje del asistente y llama-server lo continua ("prefill").
+ *     Se espera un nodo hasta esperaContinuarMs; si no aparece, error al usuario.
+ *   - Respuesta que llega al largo maximo (finish_reason "length"): se pide la continuacion
+ *     de la misma forma, hasta maxContinuaciones veces, mientras entre en el contexto.
+ *   El usuario ve una sola respuesta, sin cortes.
  */
 
 const http = require('http');
@@ -15,6 +20,7 @@ const cfg = require('../config');
 const registro = require('./registro.service');
 const balanceo = require('./balanceo.service');
 const metricas = require('./metricas.service');
+const alan = require('./alan.service');
 const { log } = require('../utils/log');
 
 // Una conexion nueva por consulta: reusar conexiones contra un nodo que se reinicio
@@ -141,8 +147,9 @@ function consultarNodo(nodo, cuerpo, alTexto, senal) {
 }
 
 /*
- * Atiende una consulta completa: elige nodo, espera en cola si hace falta y reintenta
- * en otro nodo si el elegido falla antes del primer token.
+ * Atiende una consulta completa: elige nodo, espera en cola si hace falta, reintenta en otro
+ * nodo si el elegido falla antes del primer token, y continua la respuesta si se corta a
+ * mitad o llega al largo maximo (ver arriba).
  *
  *   consulta: { mensajes, maxTokens, temperatura, modelo }   modelo = id de cluster.json "modelos"
  *   salida:   { alInicio(nodo), alTexto(trozo) }   alInicio se llama justo antes del primer texto
@@ -152,72 +159,124 @@ function consultarNodo(nodo, cuerpo, alTexto, senal) {
  */
 async function atender(consulta, salida, senal) {
   const inicio = Date.now();
-  const peso = balanceo.pesoDe(consulta.mensajes, consulta.maxTokens);
   const modelo = cfg.modelos.find((m) => m.id === consulta.modelo) || cfg.modelos[0];
-  const cuerpo = {
-    // Lo propio del modelo (por ejemplo, apagar el razonamiento de Qwen3) va primero:
-    // lo de Alan (temperatura, max_tokens) no se puede pisar.
-    ...modelo.opcionesConsulta,
-    messages: consulta.mensajes,
-    stream: true,
-    max_tokens: consulta.maxTokens,
-    temperature: consulta.temperatura,
-    stream_options: { include_usage: true },
-  };
   const excluidos = new Set();
+  let escrito = '';          // texto ya entregado al usuario (de todos los tramos)
+  let primerToken = null;
+  let intentos = 0;
+  let continuaciones = 0;   // por largo maximo
+  let reanudaciones = 0;    // por corte a mitad
+  let tokensEntrada = null;
+  let tokensSalida = 0;
+  let ultimaVelocidad = null;
+  let pesoInicial = null;
+  let limiteEspera = null;  // hasta cuando se espera un nodo para continuar un corte
+  let ultimoNodo = null;    // el ultimo que escribio algo (para informar un corte que no se pudo continuar)
 
-  for (let intento = 1; ; intento++) {
+  for (;;) {
+    intentos++;
+    // Desde el segundo tramo, lo escrito va como respuesta empezada del asistente
+    const mensajes = escrito ? [...consulta.mensajes, { role: 'assistant', content: escrito }] : consulta.mensajes;
+    const maxTokens = escrito ? alan.maxTokensPara(mensajes) : consulta.maxTokens;
+    const peso = balanceo.pesoDe(mensajes, maxTokens);
+    if (pesoInicial === null) pesoInicial = peso;
+    const cuerpo = {
+      // Lo propio del modelo (por ejemplo, apagar el razonamiento de Qwen3) va primero:
+      // lo de Alan (temperatura, max_tokens) no se puede pisar.
+      ...modelo.opcionesConsulta,
+      messages: mensajes,
+      stream: true,
+      max_tokens: maxTokens,
+      temperature: consulta.temperatura,
+      stream_options: { include_usage: true },
+    };
+
     let asignacion;
     try {
       asignacion = await balanceo.asignar(peso, excluidos, senal, modelo.id);
     } catch (e) {
-      // Fallo en todos los nodos que habia: el motivo real es el ultimo error, no "sin nodos".
+      // Una respuesta empezada espera un nodo (el mismo, cuando se recupere, u otro).
+      if (escrito && e.codigo === 'sin_nodos' && Date.now() < limiteEspera && !(senal && senal.aborted)) {
+        excluidos.clear();
+        intentos--;
+        await new Promise((r) => setTimeout(r, 500));
+        continue;
+      }
       if (e.codigo === 'sin_nodos' && excluidos.size > 0) e.message = 'Ningun nodo pudo atender la consulta';
-      e.intentos = intento - 1;
+      e.intentos = intentos - 1;
+      if (escrito) { e.aMitad = true; e.nodo = ultimoNodo; }
       throw e;
     }
     const { nodo, liberar } = asignacion;
-    let primerToken = null;
+    const inicioTramo = Date.now();
+    let primerTokenTramo = null;
+    let escritoTramo = '';
     try {
       const r = await consultarNodo(nodo, cuerpo, (texto) => {
         if (primerToken === null) { primerToken = Date.now(); salida.alInicio(nodo); }
+        if (primerTokenTramo === null) { primerTokenTramo = Date.now(); ultimoNodo = nodo; }
         metricas.tokenEmitido(nodo.id); // llama-server envia un token por trozo
+        escritoTramo += texto;
+        escrito += texto;
         salida.alTexto(texto);
       }, senal);
       liberar();
       nodo.atendidas++;
       const fin = Date.now();
-      const tokensSalida = r.uso ? r.uso.completion_tokens : null;
-      let tokensPorSegundo = r.tiempos && r.tiempos.predicted_per_second ? r.tiempos.predicted_per_second : null;
-      if (tokensPorSegundo === null && tokensSalida && primerToken !== null && fin > primerToken) {
-        tokensPorSegundo = tokensSalida / ((fin - primerToken) / 1000);
+      const salidaTramo = r.uso ? r.uso.completion_tokens : null;
+      if (tokensEntrada === null && r.uso) tokensEntrada = r.uso.prompt_tokens;
+      tokensSalida += salidaTramo || 0;
+      let velocidad = r.tiempos && r.tiempos.predicted_per_second ? r.tiempos.predicted_per_second : null;
+      if (velocidad === null && salidaTramo && primerTokenTramo !== null && fin > primerTokenTramo) {
+        velocidad = salidaTramo / ((fin - primerTokenTramo) / 1000);
       }
-      const resumen = {
+      if (velocidad !== null) ultimaVelocidad = Math.round(velocidad * 10) / 10;
+      metricas.consultaTerminada(nodo.id, {
+        nodo, intentos: 1, peso, tokensEntrada: r.uso ? r.uso.prompt_tokens : null, tokensSalida: salidaTramo,
+        tokensPorSegundo: ultimaVelocidad, msPrimerToken: primerTokenTramo === null ? null : primerTokenTramo - inicioTramo,
+        msTotal: fin - inicioTramo, motivoFin: r.motivoFin,
+      });
+      excluidos.clear();
+      // Llego al largo maximo: se pide la continuacion si queda lugar en el contexto
+      if (r.motivoFin === 'length' && continuaciones < (cfg.maxContinuaciones || 0) && escritoTramo) {
+        const siguiente = [...consulta.mensajes, { role: 'assistant', content: escrito }];
+        if (alan.maxTokensPara(siguiente) >= 256 && alan.cabeEnContexto(siguiente)) {
+          continuaciones++;
+          log(`Respuesta en el largo maximo en "${nodo.id}": se pide la continuacion (${continuaciones}/${cfg.maxContinuaciones}).`);
+          continue;
+        }
+      }
+      return {
         nodo,
-        intentos: intento,
-        peso,
-        tokensEntrada: r.uso ? r.uso.prompt_tokens : null,
-        tokensSalida,
-        tokensPorSegundo: tokensPorSegundo === null ? null : Math.round(tokensPorSegundo * 10) / 10,
+        intentos,
+        peso: pesoInicial,
+        tokensEntrada,
+        tokensSalida: tokensSalida || null,
+        tokensPorSegundo: ultimaVelocidad,
         msPrimerToken: primerToken === null ? null : primerToken - inicio,
         msTotal: fin - inicio,
         motivoFin: r.motivoFin,
+        continuaciones,
+        reanudaciones,
       };
-      metricas.consultaTerminada(nodo.id, resumen);
-      return resumen;
     } catch (e) {
       liberar();
       e.nodo = nodo;
-      e.intentos = intento;
+      e.intentos = intentos;
       if (senal && senal.aborted) {
         const cancelada = new balanceo.ErrorBalanceo('cancelada', 'Consulta cancelada');
         cancelada.nodo = nodo;
         throw cancelada;
       }
-      if (!e.reintentable) {
-        // Corte a mitad de la respuesta: lo mas probable es que el nodo se haya caido.
-        if (e.aMitad) registro.penalizar(nodo.id, e.message);
-        throw e;
+      if (e.consultaInvalida) { if (escrito) e.aMitad = true; throw e; }
+      if (e.aMitad || escrito) {
+        // Corte a mitad: lo mas probable es que el nodo se haya caido. La respuesta sigue.
+        registro.penalizar(nodo.id, e.message);
+        excluidos.add(nodo.id);
+        if (limiteEspera === null || e.aMitad) limiteEspera = Date.now() + (cfg.esperaContinuarMs || 0);
+        if (e.aMitad) reanudaciones++;
+        log(`Nodo "${nodo.id}" se corto a mitad de la respuesta (${e.message}). Se continua en otro nodo.`);
+        continue;
       }
       if (e.penalizar) registro.penalizar(nodo.id, e.message);
       else registro.anotarFallo(nodo.id, e.message);

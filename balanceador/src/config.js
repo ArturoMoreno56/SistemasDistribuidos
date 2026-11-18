@@ -19,6 +19,9 @@
  *     timeoutConexionMs     tiempo maximo para conectar con llama-server
  *     timeoutPrimerTokenMs  tiempo maximo, ya conectado, hasta el primer token
  *     timeoutInactividadMs  tiempo maximo entre dos tokens a mitad de la respuesta
+ *     esperaContinuarMs     si un nodo se corta a mitad de una respuesta, cuanto se espera como
+ *                           maximo un nodo del mismo modelo para continuarla (sin repetir lo escrito)
+ *     maxContinuaciones     veces que se pide seguir una respuesta que llego al largo maximo
  *     capacidadPorDefecto   tokens/s que se asume para un nodo que no midio su velocidad
  *     sesionHoras           duracion de una sesion iniciada
  *     maxCaracteresMensaje  largo maximo de un mensaje del usuario

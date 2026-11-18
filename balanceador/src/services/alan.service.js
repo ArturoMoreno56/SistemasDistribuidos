@@ -18,7 +18,23 @@ const RESERVA = Math.min(cfg.alan.reservaRespuesta || cfg.alan.maxTokens, cfg.al
 const PRESUPUESTO = cfg.contextoPorConsulta - RESERVA - MARGEN_TOKENS;
 const PEDIDO_SIN_TEXTO = 'Resuma el documento adjunto.';
 
-const sistemaPara = (nombreUsuario) => cfg.alan.promptSistema.replaceAll('{nombre}', nombreUsuario);
+/*
+ * Prompt de sistema de una consulta: el de Alan (para todos) y, si el pedido parece de un
+ * documento (o trae uno adjunto), la guia para escribirlos (config/alan.json, guiaDocumentos).
+ * La guia no va siempre: ocupa contexto y no le sirve a una pregunta comun.
+ */
+// Palabras sueltas (no dentro de otra: "plan" si, "planeta" no). Los verbos van por su raiz.
+const PIDE_DOCUMENTO = /(?<!\p{L})(documentos?|informes?|reportes?|cartas?|ensayos?|curr[ií]cul(um|o)s?|cv|plan(es)?|actas?|gu[ií]as?|manual(es)?|pdf|word|docx|propuestas?|contratos?|monograf[ií]as?|tesis|memor[aá]ndum|memo|solicitud|nota formal|trabajo pr[aá]ctico|redact\p{L}*|edit\p{L}*|corrig\p{L}*|correg\p{L}*|mejor[aá]\p{L}*|pas\p{L}* en limpio|traduc\p{L}*)(?!\p{L})/iu;
+function pideDocumento(mensaje) {
+  return Boolean(mensaje && mensaje.rol === 'usuario' && (mensaje.adjunto || PIDE_DOCUMENTO.test(mensaje.texto || '')));
+}
+// La guia va solo si entra junto al ultimo mensaje: un documento adjunto grande tiene prioridad.
+function sistemaPara(nombreUsuario, ultimo) {
+  const base = cfg.alan.promptSistema.replaceAll('{nombre}', nombreUsuario);
+  if (!cfg.alan.guiaDocumentos || !pideDocumento(ultimo)) return base;
+  const conGuia = `${base}\n\n${cfg.alan.guiaDocumentos}`;
+  return estimar(conGuia) + estimar(contenido(ultimo)) <= PRESUPUESTO ? conGuia : base;
+}
 
 // Lo que ve el modelo de un mensaje. Un documento adjunto va antes del pedido, entre marcas,
 // para que el modelo distinga el documento de lo que pide el usuario.
@@ -40,7 +56,7 @@ function entraEnContexto(nombreUsuario, mensaje) {
  * sobre el, aunque ya haya mensajes mas nuevos.
  */
 function armarMensajes(nombreUsuario, mensajes) {
-  const sistema = sistemaPara(nombreUsuario);
+  const sistema = sistemaPara(nombreUsuario, mensajes[mensajes.length - 1]);
   const costos = mensajes.map((m) => estimar(contenido(m)));
   const ultimo = mensajes.length - 1;
   let usados = estimar(sistema) + (ultimo >= 0 ? costos[ultimo] : 0);
@@ -72,4 +88,7 @@ function maxTokensPara(mensajes) {
   return Math.max(RESERVA, Math.min(cfg.alan.maxTokens, cfg.contextoPorConsulta - usados - MARGEN_TOKENS));
 }
 
-module.exports = { armarMensajes, entraEnContexto, maxTokensPara, maxTokens: cfg.alan.maxTokens, temperatura: cfg.alan.temperatura };
+// Si estos mensajes (ya armados) dejan lugar para seguir escribiendo.
+const cabeEnContexto = (mensajes) => mensajes.reduce((s, m) => s + estimar(m.content), 0) + MARGEN_TOKENS < cfg.contextoPorConsulta;
+
+module.exports = { armarMensajes, entraEnContexto, maxTokensPara, cabeEnContexto, pideDocumento, maxTokens: cfg.alan.maxTokens, temperatura: cfg.alan.temperatura };

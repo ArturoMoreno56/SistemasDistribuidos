@@ -2,6 +2,14 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
+## 18/11/2026 - Respuestas sin cortes y documentos con plantillas (balanceador 0.8.0)
+
+- Corte a mitad de una respuesta: ya no es un error. La respuesta sigue en otro nodo del mismo modelo o en el mismo cuando se recupera (hasta 30 s): lo escrito va como ultimo mensaje del asistente y llama-server lo continua ("prefill", verificado en b11714: siguio desde "Tie" con "rra..."). Prueba real: se mato llama-server del nodo 1 a los 8 s de un informe del 14B; el agente lo reinicio, el balanceador espero y la respuesta termino sola en 43 s, sin repetir texto y sin error (2 intentos).
+- Largo maximo: se pide la continuacion hasta 2 veces mientras entre en el contexto. Pruebas nuevas con nodos simulados (el simulado ahora continua respuestas como llama-server): 41.
+- Documentos: indicador "Alan esta redactando «titulo» · N palabras" mientras se escribe y la tarjeta al terminar. Plantillas Clasica, Moderna y Sencilla (Word y PDF): encabezado, pie con "Pagina X de Y", fecha, tablas con color y filas alternas, recuadros "> nota". Vista previa en hoja blanca con la plantilla elegida.
+- Guia de documentos para Alan (`guiaDocumentos`): estructura por tipo (informe, carta, CV, acta, plan, propuesta), redaccion, formato, largo y como editar un documento adjunto. Va solo cuando el pedido habla de documentos y si entra en el contexto.
+- Aviso "Alan se actualizo" con boton para recargar cuando cambia la version del balanceador (la causa probable de que el primer documento se viera como codigo: la pagina abierta desde antes de publicar).
+
 ## 17/11/2026 (noche) - Documentos como Claude o Gemini
 
 - Pedido de Arturo: que "crear documentos" no sea descargar el texto de la respuesta, sino que Alan cree el documento aparte, como Claude o Gemini.

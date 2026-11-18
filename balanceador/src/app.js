@@ -16,6 +16,7 @@
  */
 
 const express = require('express');
+const { version: VERSION } = require('../package.json');
 const seguridad = require('./middlewares/seguridad');
 const sesion = require('./middlewares/sesion');
 const estaticos = require('./middlewares/estaticos');
@@ -30,6 +31,8 @@ function crearApp() {
   app.set('trust proxy', 'loopback'); // detras de Caddy, req.ip es el del navegador
 
   app.use(seguridad.cabeceras);
+  // Version del balanceador en cada respuesta de la API: la pagina avisa si cambio (publico/js/comun.js)
+  app.use('/api', (req, res, next) => { res.set('X-Alan-Version', VERSION); next(); });
   app.use('/api', api);
 
   // Web: paginas por ruta (/, /login, /nodos, /consumo) y archivos de publico/

@@ -127,6 +127,12 @@
   function tarjetaDocumento(doc, enCurso) {
     const palabras = contarPalabras(doc.contenido.replace(/^#\s+.*$/m, ''));
     const redactando = enCurso && !doc.completo;
+    if (redactando) {
+      return crear('p', { clase: 'mensaje-espera documento-espera' },
+        crear('span', { clase: 'puntos', 'aria-hidden': 'true' }, crear('span'), crear('span'), crear('span')),
+        crear('span', { texto: `${estado.asistente} está redactando «${doc.titulo}»` }),
+        crear('span', { clase: 'documento-espera-cuenta', texto: palabras ? `${palabras} palabras` : '' }));
+    }
     const paginas = Math.max(1, Math.round(palabras / 400));
     const meta = redactando ? `Redactando… ${palabras} palabras`
       : `Documento · ${palabras} palabras · ${paginas === 1 ? '1 página' : `unas ${paginas} páginas`}`;
@@ -189,6 +195,7 @@
     const { archivos } = window.Alan;
     const fragmento = document.createDocumentFragment();
     const lineas = texto.replace(/\r/g, '').split('\n');
+    if (opciones.enCurso && /^\s*`/.test(lineas[lineas.length - 1])) lineas.pop();
     let parrafo = []; // lineas del parrafo que se esta juntando
     let lista = null; // <ul> u <ol> que se esta llenando
     const cerrarParrafo = () => {
@@ -240,6 +247,18 @@
         cerrarParrafo();
         lista = null;
         fragmento.append(crear('hr'));
+        continue;
+      }
+      if (/^\s*>\s?/.test(linea)) {
+        cerrarParrafo();
+        lista = null;
+        const nota = crear('blockquote');
+        for (let primera = true; i < lineas.length && /^\s*>\s?/.test(lineas[i]); i++, primera = false) {
+          if (!primera) nota.append(crear('br'));
+          enLinea(lineas[i].replace(/^\s*>\s?/, ''), nota);
+        }
+        i--;
+        fragmento.append(nota);
         continue;
       }
       if (!linea.trim()) { cerrarParrafo(); continue; } // una linea en blanco no corta la lista
@@ -952,6 +971,27 @@
   };
   const EXT_FORMATO = { docx: '.docx', pdf: '.pdf', md: '.md', txt: '.txt' };
   const formatoElegido = () => archivo.formatos.querySelector('input:checked').value;
+  // Plantilla de Word y PDF (clasica, moderna, sencilla): se recuerda en el navegador
+  archivo.plantillas = $('archivo-plantillas');
+  const CLAVE_PLANTILLA = 'alan-plantilla';
+  const plantillaElegida = () => archivo.plantillas.querySelector('input:checked').value;
+  try {
+    const guardada = localStorage.getItem(CLAVE_PLANTILLA);
+    const opcion = guardada && archivo.plantillas.querySelector(`input[value="${guardada}"]`);
+    if (opcion) opcion.checked = true;
+  } catch { /* sin almacenamiento */ }
+  archivo.plantillas.addEventListener('change', () => {
+    try { localStorage.setItem(CLAVE_PLANTILLA, plantillaElegida()); } catch { /* sin almacenamiento */ }
+    pintarVistaPrevia();
+  });
+  // El documento como hoja (vista previa e impresion): con la plantilla y la fecha bajo el titulo
+  function hoja(contenido, plantilla) {
+    const prosa = crear('div', { clase: `prosa hoja plantilla-${plantilla}` }, conFormato(contenido));
+    prosa.querySelectorAll('.bloque-codigo-acciones').forEach((b) => b.remove());
+    const titulo = prosa.firstElementChild;
+    if (titulo && titulo.matches('.titulo-1')) titulo.after(crear('p', { clase: 'hoja-fecha', texto: window.Alan.archivos.fechaLarga() }));
+    return prosa;
+  }
 
   function pintarVistaPrevia() {
     const a = archivo.actual;
@@ -960,15 +1000,16 @@
     if (a.tipo === 'codigo') {
       archivo.vista.replaceChildren(crear('pre', null, crear('code', { texto: a.contenido })));
       archivo.nota.hidden = true;
+      archivo.plantillas.hidden = true;
       return;
     }
     const formato = formatoElegido();
     archivo.ext.textContent = EXT_FORMATO[formato];
     archivo.descargar.textContent = formato === 'pdf' ? 'Imprimir o guardar PDF' : 'Descargar archivo';
+    archivo.plantillas.hidden = !(formato === 'docx' || formato === 'pdf');
     if (formato === 'docx' || formato === 'pdf') {
       archivo.vista.classList.add('archivo-vista-hoja');
-      archivo.vista.replaceChildren(crear('div', { clase: 'prosa' }, conFormato(a.contenido)));
-      archivo.vista.querySelectorAll('.bloque-codigo-acciones').forEach((b) => b.remove());
+      archivo.vista.replaceChildren(hoja(a.contenido, plantillaElegida()));
     } else {
       const texto = formato === 'txt' ? window.Alan.archivos.textoPlano(a.contenido) : a.contenido;
       archivo.vista.replaceChildren(crear('pre', null, crear('code', { texto })));
@@ -1008,9 +1049,8 @@
 
   // PDF: se imprime solo el documento (estilos de impresion en estilos.css) y el navegador
   // ofrece "Guardar como PDF". El titulo de la pagina es el nombre que propone para el archivo.
-  function imprimir(contenido, nombre) {
-    archivo.impresion.replaceChildren(crear('div', { clase: 'prosa' }, conFormato(contenido)));
-    archivo.impresion.querySelectorAll('.bloque-codigo-acciones').forEach((b) => b.remove());
+  function imprimir(contenido, nombre, plantilla) {
+    archivo.impresion.replaceChildren(hoja(contenido, plantilla));
     archivo.impresion.hidden = false;
     const tituloPagina = document.title;
     document.title = nombre;
@@ -1049,10 +1089,10 @@
     const base = archivos.limpiarNombre(escrito.toLowerCase().endsWith(ext) ? escrito.slice(0, -ext.length) : escrito, a.tipo === 'documento' ? 'Documento' : 'Respuesta de Alan');
     cerrarArchivo();
     if (formato === 'pdf') {
-      imprimir(a.contenido, base);
+      imprimir(a.contenido, base, plantillaElegida());
       return;
     }
-    const contenido = formato === 'docx' ? archivos.docx(a.contenido)
+    const contenido = formato === 'docx' ? archivos.docx(a.contenido, { plantilla: plantillaElegida(), fecha: archivos.fechaLarga() })
       : formato === 'txt' ? archivos.textoPlano(a.contenido) : a.contenido;
     archivos.descargar(contenido, base + ext);
     anunciar(`Archivo ${base + ext} descargado.`);
@@ -1071,7 +1111,7 @@
       const doc = documentoDe.get(tarjeta);
       if (evento.target.closest('.descargar-documento')) {
         const nombre = `${window.Alan.archivos.limpiarNombre(doc.titulo, 'Documento')}.docx`;
-        window.Alan.archivos.descargar(window.Alan.archivos.docx(doc.contenido), nombre);
+        window.Alan.archivos.descargar(window.Alan.archivos.docx(doc.contenido, { plantilla: plantillaElegida(), fecha: window.Alan.archivos.fechaLarga() }), nombre);
         anunciar(`Archivo ${nombre} descargado.`);
       } else if (evento.target.closest('.abrir-documento')) {
         abrirArchivo({ tipo: 'documento', contenido: doc.contenido, titulo: doc.titulo }, evento.target.closest('button'));

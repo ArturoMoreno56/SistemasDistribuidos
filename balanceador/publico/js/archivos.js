@@ -27,6 +27,19 @@
   };
   const TIPOS = { html: 'text/html', css: 'text/css', js: 'text/javascript', json: 'application/json', md: 'text/markdown', csv: 'text/csv', svg: 'image/svg+xml' };
 
+  /*
+   * Plantillas de Word y PDF: tipografia y colores. Las mismas claves usa estilos.css
+   * (.plantilla-clasica, ...) para la vista previa y la impresion.
+   */
+  const PLANTILLAS = {
+    clasica: { nombre: 'Clásica', titulos: 'Cambria', texto: 'Calibri', color: '1F2A44', acento: '8C7A5B', cabecera: '1F2A44', textoCabecera: 'FFFFFF', alterna: 'F6F3EC', nota: 'F4EFE4' },
+    moderna: { nombre: 'Moderna', titulos: 'Calibri Light', texto: 'Calibri', color: '0F4C5C', acento: '1F8A70', cabecera: '1F8A70', textoCabecera: 'FFFFFF', alterna: 'EEF6F3', nota: 'E6F2EE' },
+    sencilla: { nombre: 'Sencilla', titulos: 'Calibri', texto: 'Calibri', color: '222222', acento: '777777', cabecera: 'EDEDED', textoCabecera: '222222', alterna: 'F7F7F7', nota: 'F1F1F1' },
+  };
+  const plantillaDe = (id) => PLANTILLAS[id] || PLANTILLAS.clasica;
+  // Fecha para debajo del titulo: "18 de noviembre de 2026"
+  const fechaLarga = (fecha = new Date()) => fecha.toLocaleDateString('es-PY', { day: 'numeric', month: 'long', year: 'numeric' });
+
   const extensionDe = (lenguaje) => EXTENSIONES[(lenguaje || '').toLowerCase()] || 'txt';
 
   // Nombre seguro para un archivo: sin barras ni caracteres que Windows no acepta.
@@ -138,6 +151,7 @@
       if (/^\s*```/.test(linea)) return null;
       if (SEPARADOR.test(linea) && linea.includes('-')) return null;
       if (/^\s*\|.*\|\s*$/.test(linea)) return celdas(linea).join('\t');
+      if (/^\s*>\s?/.test(linea)) linea = linea.replace(/^\s*>\s?/, '');
       return linea.replace(/^#{1,6}\s+/, '').replace(/\*\*([^*\n]+?)\*\*/g, '$1').replace(/(^|[^*])\*([^\s*][^*\n]*)\*/g, '$1$2').replace(/`([^`\n]+)`/g, '$1');
     }).filter((l) => l !== null).join('\r\n');
   }
@@ -146,11 +160,12 @@
   const escapar = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 
-  function corrida(texto, { negrita, cursiva, codigo, tamano } = {}) {
+  function corrida(texto, { negrita, cursiva, codigo, tamano, color } = {}) {
     const p = [];
     if (codigo) p.push('<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>');
     if (negrita) p.push('<w:b/>');
     if (cursiva) p.push('<w:i/>');
+    if (color) p.push(`<w:color w:val="${color}"/>`);
     if (tamano) p.push(`<w:sz w:val="${tamano}"/><w:szCs w:val="${tamano}"/>`);
     if (codigo && !tamano) p.push('<w:sz w:val="20"/>');
     return `<w:r>${p.length ? `<w:rPr>${p.join('')}</w:rPr>` : ''}<w:t xml:space="preserve">${escapar(texto)}</w:t></w:r>`;
@@ -176,19 +191,23 @@
   const ESPACIO = '<w:spacing w:after="120" w:line="276" w:lineRule="auto"/>';
 
   const BORDE = (lado) => `<w:${lado} w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>`; // el orden de los elementos importa: Word rechaza el archivo si no es el del estandar
-  function tablaDocx(filas) {
+  function tablaDocx(filas, p) {
     const columnas = filas[0].length;
     const ancho = Math.floor(9070 / columnas); // ancho util de la hoja A4 con estos margenes
-    const fila = (celdasFila, encabezado) => `<w:tr>${encabezado ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${celdasFila.map((c) =>
-      `<w:tc><w:tcPr><w:tcW w:w="${ancho}" w:type="dxa"/>${encabezado ? '<w:shd w:val="clear" w:color="auto" w:fill="EDEAE3"/>' : ''}</w:tcPr>`
-      + parrafo(corridas(c, encabezado ? { negrita: true } : {}).join('') || corrida(''), '<w:spacing w:before="40" w:after="40"/>') + '</w:tc>').join('')}</w:tr>`;
+    const fila = (celdasFila, k) => {
+      const encabezado = k === 0;
+      const relleno = encabezado ? p.cabecera : k % 2 === 0 ? p.alterna : null;
+      return `<w:tr>${encabezado ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${celdasFila.map((c) =>
+        `<w:tc><w:tcPr><w:tcW w:w="${ancho}" w:type="dxa"/>${relleno ? `<w:shd w:val="clear" w:color="auto" w:fill="${relleno}"/>` : ''}</w:tcPr>`
+        + parrafo(corridas(c, encabezado ? { negrita: true, color: p.textoCabecera } : {}).join('') || corrida(''), '<w:spacing w:before="60" w:after="60"/>') + '</w:tc>').join('')}</w:tr>`;
+    };
     return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(BORDE).join('')}</w:tblBorders>`
       + `<w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr>`
       + `<w:tblGrid>${'<w:gridCol w:w="' + ancho + '"/>'.repeat(columnas)}</w:tblGrid>`
-      + filas.map((f, k) => fila(f, k === 0)).join('') + '</w:tbl>' + parrafo('', ESPACIO);
+      + filas.map((f, k) => fila(f, k)).join('') + '</w:tbl>' + parrafo('', ESPACIO);
   }
 
-  function cuerpoDocx(texto) {
+  function cuerpoDocx(texto, p, fecha) {
     const lineas = expandirDocumentos(texto).replace(/\r/g, '').split('\n');
     const salida = [];
     let conTitulo = false; // el primer "# ..." del documento va con el estilo Titulo de Word
@@ -196,8 +215,17 @@
       const linea = lineas[i];
       const tabla = filasDeTabla(lineas, i);
       if (tabla) {
-        salida.push(tablaDocx(tabla.filas));
+        salida.push(tablaDocx(tabla.filas, p));
         i = tabla.fin;
+        continue;
+      }
+      // "> nota": recuadro con el color de la plantilla (lineas seguidas, un solo recuadro)
+      if (/^\s*>\s?/.test(linea)) {
+        const juntas = [];
+        for (; i < lineas.length && /^\s*>\s?/.test(lineas[i]); i++) juntas.push(lineas[i].replace(/^\s*>\s?/, ''));
+        i--;
+        salida.push(parrafo(juntas.map((l) => corridas(l).join('')).join('<w:r><w:br/></w:r>'),
+          `<w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="${p.acento}"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="${p.nota}"/><w:spacing w:before="120" w:after="200"/><w:ind w:left="200" w:right="200"/>`));
         continue;
       }
       if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(linea)) {
@@ -217,8 +245,10 @@
       if (titulo) {
         const nivel = titulo[1].length;
         const estilo = nivel === 1 && !conTitulo && !salida.length ? 'Title' : `Heading${Math.min(nivel, 3)}`;
-        if (estilo === 'Title') conTitulo = true;
         salida.push(parrafo(corridas(titulo[2].replace(/\*\*/g, '')).join(''), `<w:pStyle w:val="${estilo}"/>`));
+        // Debajo del titulo, la fecha en gris
+        if (estilo === 'Title' && fecha) salida.push(parrafo(corrida(fecha, { color: '7F7F7F', tamano: 19 }), '<w:spacing w:before="0" w:after="320"/>'));
+        if (estilo === 'Title') conTitulo = true;
         continue;
       }
       const item = /^\s*(?:([-*•])|(\d+)[.)])\s+(.*)$/.exec(linea);
@@ -230,37 +260,53 @@
       }
       // Lineas seguidas forman un parrafo, con saltos de linea entre ellas (como en el chat)
       const juntas = [linea];
-      while (i + 1 < lineas.length && lineas[i + 1].trim() && !/^\s*(```|#{1,6}\s|[-*•]\s|\d+[.)]\s|\|)/.test(lineas[i + 1])) juntas.push(lineas[++i]);
+      while (i + 1 < lineas.length && lineas[i + 1].trim() && !/^\s*(```|#{1,6}\s|[-*•]\s|\d+[.)]\s|\||>)/.test(lineas[i + 1])) juntas.push(lineas[++i]);
       salida.push(parrafo(juntas.map((l) => corridas(l).join('')).join('<w:r><w:br/></w:r>'), ESPACIO));
     }
     return salida.join('');
   }
 
   const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-  const estiloTitulo = (id, nombre, tamano, color, espacio, nivel) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${nombre}"/>`
+  const fuente = (nombre) => `<w:rFonts w:ascii="${nombre}" w:hAnsi="${nombre}" w:cs="${nombre}"/>`;
+  const estiloTitulo = (id, nombre, tamano, color, espacio, nivel, letra) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${nombre}"/>`
     + `<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${espacio}${nivel}</w:pPr>`
-    + `<w:rPr><w:rFonts w:ascii="Calibri Light" w:hAnsi="Calibri Light" w:cs="Calibri Light"/>${id === 'Title' ? '' : '<w:b/>'}<w:color w:val="${color}"/><w:sz w:val="${tamano}"/><w:szCs w:val="${tamano}"/></w:rPr></w:style>`;
-  function partesDocx(texto) {
+    + `<w:rPr>${fuente(letra)}${id === 'Title' ? '' : '<w:b/>'}<w:color w:val="${color}"/><w:sz w:val="${tamano}"/><w:szCs w:val="${tamano}"/></w:rPr></w:style>`;
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  // Encabezado: el titulo del documento, chico y a la derecha. Pie: "Pagina X de Y".
+  const encabezado = (titulo) => `${XML}<w:hdr ${W}>${parrafo(corrida(titulo, { color: '8C8C8C', tamano: 17 }), '<w:jc w:val="right"/>')}</w:hdr>`;
+  const campo = (instr) => `<w:fldSimple w:instr=" ${instr} "><w:r><w:rPr><w:color w:val="8C8C8C"/><w:sz w:val="17"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple>`;
+  const pie = () => `${XML}<w:ftr ${W}>${parrafo(corrida('Página ', { color: '8C8C8C', tamano: 17 }) + campo('PAGE') + corrida(' de ', { color: '8C8C8C', tamano: 17 }) + campo('NUMPAGES'), '<w:jc w:val="center"/>')}</w:ftr>`;
+
+  function partesDocx(texto, opciones = {}) {
+    const p = plantillaDe(opciones.plantilla);
+    const titulo = escapar(opciones.titulo || (/^#\s+(.+)$/m.exec(texto) || [])[1] || '').replace(/[*_`]/g, '');
     return {
       '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`
         + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         + '<Default Extension="xml" ContentType="application/xml"/>'
         + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
-        + '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>',
+        + '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+        + '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>'
+        + '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>',
       '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
         + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
       'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
-        + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+        + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>'
+        + '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>',
+      'word/header1.xml': encabezado(titulo),
+      'word/footer1.xml': pie(),
       'word/styles.xml': `${XML}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`
-        + '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="es-PY"/></w:rPr></w:rPrDefault></w:docDefaults>'
+        + `<w:docDefaults><w:rPrDefault><w:rPr>${fuente(p.texto)}<w:color w:val="262626"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="es-PY"/></w:rPr></w:rPrDefault>`
+        + '<w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="288" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
         + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
-        + estiloTitulo('Title', 'Title', 52, '1F2A44', '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="6" w:color="8C7A5B"/></w:pBdr><w:spacing w:after="240"/>', '')
-        + estiloTitulo('Heading1', 'heading 1', 32, '1F2A44', '<w:spacing w:before="360" w:after="120"/>', '<w:outlineLvl w:val="0"/>')
-        + estiloTitulo('Heading2', 'heading 2', 26, '2E3B55', '<w:spacing w:before="240" w:after="80"/>', '<w:outlineLvl w:val="1"/>')
-        + estiloTitulo('Heading3', 'heading 3', 23, '2E3B55', '<w:spacing w:before="200" w:after="60"/>', '<w:outlineLvl w:val="2"/>')
+        + estiloTitulo('Title', 'Title', 56, p.color, `<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="6" w:color="${p.acento}"/></w:pBdr><w:spacing w:after="60"/>`, '', p.titulos)
+        + estiloTitulo('Heading1', 'heading 1', 32, p.color, '<w:spacing w:before="360" w:after="120"/>', '<w:outlineLvl w:val="0"/>', p.titulos)
+        + estiloTitulo('Heading2', 'heading 2', 28, p.color, `<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="2" w:color="${p.acento}"/></w:pBdr><w:spacing w:before="320" w:after="100"/>`, '<w:outlineLvl w:val="1"/>', p.titulos)
+        + estiloTitulo('Heading3', 'heading 3', 24, p.acento === '777777' ? p.color : p.acento, '<w:spacing w:before="220" w:after="60"/>', '<w:outlineLvl w:val="2"/>', p.titulos)
         + '</w:styles>',
-      'word/document.xml': `${XML}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>`
-        + `${cuerpoDocx(texto)}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+      'word/document.xml': `${XML}<w:document ${W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>`
+        + `${cuerpoDocx(texto, p, opciones.fecha)}<w:sectPr><w:headerReference w:type="default" r:id="rId2"/><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`,
     };
   }
 
@@ -309,7 +355,8 @@
     return new Blob([...partes, ...central, fin.buffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
   }
 
-  const docx = (texto) => zip(partesDocx(texto));
+  // opciones: { plantilla: 'clasica' | 'moderna' | 'sencilla', titulo, fecha }
+  const docx = (texto, opciones) => zip(partesDocx(texto, opciones));
 
   // Descarga un Blob o un texto con ese nombre.
   function descargar(contenido, nombre) {
@@ -326,5 +373,5 @@
   }
 
   window.Alan.archivos = { extensionDe, limpiarNombre, nombreDeCodigo, nombreDeRespuesta, esDocumento, leerDocumento,
-    expandirDocumentos, filasDeTabla, docx, textoPlano, descargar };
+    expandirDocumentos, filasDeTabla, docx, textoPlano, descargar, PLANTILLAS, fechaLarga };
 })();

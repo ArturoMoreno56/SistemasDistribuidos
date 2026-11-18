@@ -48,6 +48,7 @@ const CONFIG_PRUEBA = {
   timeoutPrimerTokenMs: 1500,
   timeoutInactividadMs: 1500,
   penalizacionMs: 2500,
+  esperaContinuarMs: 1000,
   muestreoMs: 300,
 };
 
@@ -398,6 +399,9 @@ async function principal() {
       assert.ok(!pedido.messages[0].content.includes('{nombre}'));
       assert.strictEqual(pedido.max_tokens, 2048); // mensaje corto: el maximo de config/alan.json
       assert.strictEqual(pedido.temperature, 0.7);
+      assert.ok(!pedido.messages[0].content.includes('GUÍA PARA ESCRIBIR DOCUMENTOS'), 'un saludo no lleva la guia de documentos');
+      await chat({ texto: 'Hazme un informe en PDF sobre la energia solar' });
+      assert.match(A.ultimoPedido.messages[0].content, /GUÍA PARA ESCRIBIR DOCUMENTOS/, 'un pedido de documento lleva la guia');
       await chat({ texto: 'buen dia', cookie: sesionAriel });
       assert.match(A.ultimoPedido.messages[0].content, /señor Ariel/);
     });
@@ -742,7 +746,48 @@ async function principal() {
       assert.deepStrictEqual(c.mensajes.map((m) => m.rol), ['usuario', 'asistente'], 'reintentar no repite el mensaje del usuario');
     });
 
-    await prueba('nodo que no esta "listo" no recibe consultas; fallo a mitad -> error, queda incompleta y se puede generar de nuevo', async () => {
+    await prueba('corte a mitad: la respuesta sigue en otro nodo, sin repetir lo escrito ni mostrar error', async () => {
+      await reposo();
+      A.modo = 'cortarMitadNueva';
+      B.modo = 'cortarMitadNueva';
+      const r = await chat({ tokens: 20 });
+      A.modo = 'normal';
+      B.modo = 'normal';
+      assert.strictEqual(r.estadoHttp, 200);
+      assert.ok(!r.error, `no tiene que llegar un error: ${r.error && r.error.mensaje}`);
+      assert.ok(r.fin, 'tiene que llegar el fin');
+      const completa = ['señor', ...Array.from({ length: 19 }, (_, k) => `p${k + 2}`)].join(' ') + ' ';
+      assert.strictEqual(r.texto, completa, 'el texto es el de una respuesta sin cortes');
+      assert.strictEqual(r.fin.intentos, 2);
+      const c = (await leerConversacion(r.conversacion)).cuerpo;
+      assert.strictEqual(c.mensajes[1].texto, completa);
+      assert.ok(!c.mensajes[1].incompleta);
+      // El segundo nodo recibio lo ya escrito como respuesta empezada del asistente
+      const otro = r.fin.nodo === 'simA' ? A : B;
+      const ultimo = otro.ultimoPedido.messages[otro.ultimoPedido.messages.length - 1];
+      assert.deepStrictEqual([ultimo.role, ultimo.content], ['assistant', 'señor p2 p3 ']);
+    });
+
+    await prueba('largo maximo: se pide la continuacion y la respuesta llega completa', async () => {
+      await reposo();
+      const tps = [A.tps, B.tps];
+      [A.tpsInformado, B.tpsInformado] = tps;
+      A.tps = 50000;
+      B.tps = 50000;
+      const r = await chat({ tokens: 2500 });
+      [A.tps, B.tps] = tps;
+      A.tpsInformado = null;
+      B.tpsInformado = null;
+      assert.ok(r.fin, 'tiene que llegar el fin');
+      assert.strictEqual(r.fin.tokensSalida, 2500, 'se suman los tokens de los dos tramos');
+      assert.strictEqual(r.fin.motivoFin, 'stop');
+      const palabras = r.texto.trim().split(' ');
+      assert.strictEqual(palabras.length, 2500);
+      assert.strictEqual(palabras[2499], 'p2500');
+      assert.strictEqual(palabras[2048], 'p2049', 'la segunda parte sigue la numeracion, sin repetir');
+    });
+
+    await prueba('nodo que no esta "listo" no recibe consultas; fallo a mitad sin otro nodo -> error, queda incompleta y se puede generar de nuevo', async () => {
       await reposo();
       A.estado = 'cargando';
       await esperar(async () => (await nodoEnEstado('simA')).estado === 'cargando', 'simA figura cargando');

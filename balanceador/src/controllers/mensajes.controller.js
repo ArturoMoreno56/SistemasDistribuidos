@@ -152,7 +152,9 @@ async function enviar(req, res) {
     res.end();
     log(`Consulta OK | ${sesion.usuario} | ${modelo.id} | nodo "${r.nodo.id}" | peso ${r.peso} | ${r.tokensEntrada} + ${r.tokensSalida} tokens | `
       + `primer token ${r.msPrimerToken} ms | total ${r.msTotal} ms | ${r.tokensPorSegundo} t/s`
-      + (r.intentos > 1 ? ` | ${r.intentos} intentos` : ''));
+      + (r.intentos > 1 ? ` | ${r.intentos} intentos` : '')
+      + (r.reanudaciones ? ` | continuada tras ${r.reanudaciones} corte(s)` : '')
+      + (r.continuaciones ? ` | ${r.continuaciones} continuacion(es) por largo maximo` : ''));
   } catch (e) {
     const incompleta = (motivo) => ({ incompleta: true, motivo, ...(e.nodo ? datosNodo(e.nodo) : {}) });
     if (e.codigo === 'cancelada') {

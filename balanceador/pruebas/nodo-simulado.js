@@ -85,26 +85,38 @@ function crearNodoSimulado(opciones) {
 
       const delUsuario = pedido.messages.filter((m) => m.role === 'user').pop();
       const marca = delUsuario && /tokens:(\d+)/.exec(delUsuario.content);
-      const total = Math.min(pedido.max_tokens || 20, marca ? Number(marca[1]) : (opciones.palabras || 20));
+      // Si el ultimo mensaje es del asistente, se continua esa respuesta (como llama-server):
+      // se cuentan sus palabras y se sigue la numeracion.
+      const ultimo = pedido.messages[pedido.messages.length - 1];
+      const previo = ultimo && ultimo.role === 'assistant' ? ultimo.content.split(/\s+/).filter(Boolean).length : 0;
+      const pedidas = marca ? Number(marca[1]) : (opciones.palabras || 20);
+      const total = Math.min(pedido.max_tokens || 20, Math.max(0, pedidas - previo));
       const base = { id: 'chatcmpl-simulado', object: 'chat.completion.chunk', model: nodo.modelo };
       const enviar = (obj) => res.write(`data: ${JSON.stringify({ ...base, ...obj })}\n\n`);
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       enviar({ choices: [{ index: 0, finish_reason: null, delta: { role: 'assistant', content: null } }] });
       let n = 0;
-      temporizador = setInterval(() => {
-        if (modo === 'cortarMitad' && n === 3) { req.socket.destroy(); return; }
+      // Con tps alto (mas de 1000) salen varios tokens por intervalo, para que sea rapido de verdad
+      const porTick = Math.max(1, Math.round(nodo.tps / 1000));
+      const paso = () => {
+        // cortarMitad: corta al tercer token. cortarMitadNueva: igual, pero solo respuestas nuevas
+        // (no las continuaciones), para probar que la respuesta sigue en otro nodo.
+        if ((modo === 'cortarMitad' || (modo === 'cortarMitadNueva' && !previo)) && n === 3) { req.socket.destroy(); return true; }
         if (n < total) {
           n++;
           // "señor" va partido en dos escrituras para probar que las tildes llegan bien
-          if (n === 1) {
+          if (n + previo === 1) {
             const bytes = Buffer.from(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, finish_reason: null, delta: { content: 'señor ' } }] })}\n\n`);
             const corte = bytes.indexOf(0xc3) + 1; // en el medio de la "ñ" (2 bytes en UTF-8)
-            res.write(bytes.subarray(0, corte));
-            setTimeout(() => { if (!cerrada) res.write(bytes.subarray(corte)); }, 2);
+            if (porTick > 1) res.write(bytes); // varios tokens por intervalo: el resto no puede esperar
+            else {
+              res.write(bytes.subarray(0, corte));
+              setTimeout(() => { if (!cerrada) res.write(bytes.subarray(corte)); }, 2);
+            }
           } else {
-            enviar({ choices: [{ index: 0, finish_reason: null, delta: { content: `p${n} ` } }] });
+            enviar({ choices: [{ index: 0, finish_reason: null, delta: { content: `p${n + previo} ` } }] });
           }
-          return;
+          return false;
         }
         clearInterval(temporizador);
         const entrada = Math.ceil(JSON.stringify(pedido.messages).length / 4);
@@ -112,10 +124,14 @@ function crearNodoSimulado(opciones) {
         enviar({
           choices: [],
           usage: { prompt_tokens: entrada, completion_tokens: n, total_tokens: entrada + n },
-          timings: { predicted_n: n, predicted_per_second: nodo.tps },
+          timings: { predicted_n: n, predicted_per_second: nodo.tpsInformado || nodo.tps }, // tpsInformado: generar rapido sin cambiar la velocidad que se mide
         });
         res.write('data: [DONE]\n\n');
         res.end();
+        return true;
+      };
+      temporizador = setInterval(() => {
+        for (let k = 0; k < porTick; k++) if (cerrada || paso()) return;
       }, Math.max(1, Math.round(1000 / nodo.tps)));
     });
   });
