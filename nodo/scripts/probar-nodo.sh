@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # probar-nodo.sh - Verifica un nodo (local o remoto)
 # Uso:  bash probar-nodo.sh               -> este equipo
-#       bash probar-nodo.sh 100.67.163.5  -> otro nodo por Tailscale
+#       bash probar-nodo.sh 100.67.163.5  -> otro nodo (IP de Tailscale o de la red local)
 #       bash probar-nodo.sh --todos       -> lista todos los equipos de la red y cuales son nodos
 
 if [[ "${1:-}" == "--todos" ]]; then

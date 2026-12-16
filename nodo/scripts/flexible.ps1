@@ -14,12 +14,14 @@
 #       configuracion. Lo que ya estaba hecho no se repite.
 #    4. Vuelve a abrir el nodo (iniciar-nodo.bat).
 #  Se puede ejecutar las veces que haga falta.
+#  Acepta las mismas opciones que INSTALAR.bat (por ejemplo --sin-tailscale).
 # =====================================================================
 param([Parameter(ValueFromRemainingArguments = $true)] [string[]] $Resto = @())
 
 $ErrorActionPreference = 'Continue'
-$Kit = $PSScriptRoot
-$Raiz = Split-Path $Kit -Parent
+$Scripts = $PSScriptRoot                 # nodo\scripts
+$Kit = Split-Path $Scripts -Parent       # nodo\
+$Raiz = Split-Path $Kit -Parent          # raiz del repositorio
 
 function Paso($t)  { Write-Host "`n== $t ==" -ForegroundColor Cyan }
 function Ok($t)    { Write-Host "   [OK]    $t" -ForegroundColor Green }
@@ -49,7 +51,7 @@ else { Ok "No estaba abierto" }
 
 # ---------------------------------------------------------------------
 Paso "3/4 Instalador en modo flexible"
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Kit 'instalar.ps1') --flexible @Resto
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts 'instalar.ps1') --flexible @Resto
 if ($LASTEXITCODE -ne 0) {
   Falla "El instalador no termino (ver arriba). Arreglar lo que dice y volver a ejecutar INSTALAR-FLEXIBLE.bat: continua donde quedo. El nodo queda cerrado: para usarlo como estaba, abrir iniciar-nodo.bat."
 }

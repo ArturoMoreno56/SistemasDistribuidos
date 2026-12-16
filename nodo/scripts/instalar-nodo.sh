@@ -2,27 +2,32 @@
 # =====================================================================
 #  instalar-nodo.sh  -  Prepara este equipo como NODO del cluster Alan
 #
-#  Requisitos: Windows 10/11 + Git Bash, Node.js 18+, Tailscale conectado.
+#  Requisitos: Windows 10/11 + Git Bash, Node.js 18+, Tailscale conectado
+#              (o --sin-tailscale: todos los equipos en la misma red local).
 #  Si falta algo, usar INSTALAR.bat (doble clic): instala lo que falte y
 #  despues ejecuta este script.
 #
 #  Uso (desde Git Bash, en la carpeta nodo/ del repositorio):
-#       bash instalar-nodo.sh
-#       bash instalar-nodo.sh --sin-benchmark     (salta la medicion de velocidad)
-#       bash instalar-nodo.sh --modelo avanzado   (sirve otro modelo de cluster.json "modelos";
+#       bash scripts/instalar-nodo.sh
+#       bash scripts/instalar-nodo.sh --sin-benchmark     (salta la medicion de velocidad)
+#       bash scripts/instalar-nodo.sh --modelo avanzado   (sirve otro modelo de cluster.json "modelos";
 #                                                  sin la opcion, el que ya tenia, o el primero)
-#       bash instalar-nodo.sh --flexible          (nodo flexible: descarga y mide todos los
+#       bash scripts/instalar-nodo.sh --flexible          (nodo flexible: descarga y mide todos los
 #                                                  modelos que entran en su GPU; arranca con el
 #                                                  primero, o el de --modelo, y el balanceador le
 #                                                  pide cambiar segun la demanda. Se recuerda en
 #                                                  las proximas instalaciones; --sin-flexible lo quita)
-#       COORDINADOR=http://100.x.y.z:3000 bash instalar-nodo.sh   (otro coordinador)
-#       BACKEND=vulkan bash instalar-nodo.sh      (forzar Vulkan, plan B)
+#       bash scripts/instalar-nodo.sh --sin-tailscale     (red local, sin Tailscale: la IP es la de la
+#                                                  red local, o IP_NODO=...; se recuerda en las
+#                                                  proximas instalaciones; --con-tailscale lo quita)
+#       COORDINADOR=http://100.x.y.z:3000 bash scripts/instalar-nodo.sh   (otro coordinador)
+#       IP_NODO=192.168.1.20 bash scripts/instalar-nodo.sh --sin-tailscale   (elegir la IP a mano)
+#       BACKEND=vulkan bash scripts/instalar-nodo.sh      (forzar Vulkan, plan B)
 #
 #  Todo queda DENTRO del proyecto, en la carpeta nodo/:
 #    ../cluster.json   COMPARTIDO (versionado): versiones fijas, modelo,
 #                      contexto, puertos, coordinador.
-#    agente.js, *.sh, *.bat, *.ps1   versionados, se ejecutan desde aca.
+#    agente.js, *.bat, scripts/   versionados, se ejecutan desde aca.
 #    llama.cpp/ modelos/ descargas/ logs/ config.json
 #                      PROPIO de este equipo: vacios en el repositorio
 #                      (.gitignore), los llena este script.
@@ -42,18 +47,22 @@ MODELO_TAM_MIN=4000000000          # bytes; menos que esto = descarga incompleta
 SIN_BENCH=0
 MODELO_ID=""
 FLEXIBLE=""   # 1 = --flexible, 0 = --sin-flexible, vacio = como estaba
+MODO_RED=""   # local = --sin-tailscale, tailscale = --con-tailscale, vacio = como estaba
 while (( $# )); do
   case "$1" in
     --sin-benchmark) SIN_BENCH=1 ;;
     --flexible) FLEXIBLE=1 ;;
     --sin-flexible) FLEXIBLE=0 ;;
+    --sin-tailscale) MODO_RED=local ;;
+    --con-tailscale) MODO_RED=tailscale ;;
     --modelo) MODELO_ID="${2:-}"; [[ -n "$MODELO_ID" ]] || { echo "Falta el id despues de --modelo"; exit 1; }; shift ;;
     *) echo "Opcion desconocida: $1"; exit 1 ;;
   esac
   shift
 done
 
-KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Este script esta en nodo/scripts/; todo lo del nodo (config.json, llama.cpp/, modelos/...) va en nodo/.
+KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 paso()  { printf '\n== %s ==\n' "$*"; }
 ok()    { printf '   [OK]    %s\n' "$*"; }
@@ -150,7 +159,7 @@ NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
 ok "Node.js $(node -v)"
 
 CLUSTER=""
-for c in "$KIT_DIR/../cluster.json" "$KIT_DIR/cluster.json"; do
+for c in "$KIT_DIR/../cluster.json"; do
   if [[ -f "$c" ]]; then CLUSTER="$(cd "$(dirname "$c")" && pwd)/cluster.json"; break; fi
 done
 [[ -n "$CLUSTER" ]] || falla "No se encontro cluster.json. Tiene que estar en la carpeta del repositorio, junto a nodo/.
@@ -204,47 +213,79 @@ fi
 ok "cluster.json: llama.cpp $LLAMA_TAG, $MODELO_NOMBRE_LINDO, contexto $CONTEXTO_POR_CONSULTA"
 
 # =====================================================================
-paso "2/9 Tailscale y red del grupo"
-TS=""
-if command -v tailscale >/dev/null 2>&1; then TS="tailscale"
-elif [[ -x "/c/Program Files/Tailscale/tailscale.exe" ]]; then TS="/c/Program Files/Tailscale/tailscale.exe"
+# Red: Tailscale (lo normal) o red local (--sin-tailscale, todos los equipos en la misma LAN).
+# Sin opcion, la de la instalacion anterior (config.json "red").
+if [[ -z "$MODO_RED" ]]; then
+  MODO_RED=$(node -e 'try{const c=require(process.argv[1]);console.log(c.red==="local"?"local":"tailscale")}catch{console.log("tailscale")}' "$(cygpath -m "$KIT_DIR/config.json")")
 fi
-[[ -n "$TS" ]] || falla "Tailscale no esta instalado. Usa INSTALAR.bat o descargalo de tailscale.com/download."
-IP_TS=$("$TS" ip -4 2>/dev/null | tr -d '\r' | head -n1 || true)
-[[ "$IP_TS" == 100.* ]] || falla "Tailscale esta instalado pero no conectado. Abrilo e inicia sesion con la cuenta invitada al grupo."
-ok "IP de Tailscale: $IP_TS"
-
-# Linea 1: id del nodo = nombre del equipo en Tailscale (unico dentro de la red;
-#          si dos PCs se llaman igual, Tailscale le agrega "-1" a una).
-# Linea 2: donde esta el coordinador respecto de este equipo.
-mapfile -t RED < <("$TS" status --json 2>/dev/null | tr -d '\r' | node -e '
-  let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
-    let j = {}; try { j = JSON.parse(s); } catch {}
-    const yo = j.Self || {};
-    const id = ((yo.DNSName || "").split(".")[0] || yo.HostName || "").toLowerCase().replace(/[^a-z0-9-]/g, "-");
-    console.log(id);
-    let host = ""; try { host = new URL(process.argv[1]).hostname.toLowerCase(); } catch {}
-    if (!host) { console.log("sin"); return; }
-    const nombres = p => [p.HostName || "", (p.DNSName || "").replace(/\.$/, ""), (p.DNSName || "").split(".")[0]]
-      .map(x => x.toLowerCase());
-    const es = p => (p.TailscaleIPs || []).includes(host) || nombres(p).includes(host);
-    if (es(yo)) { console.log("propio"); return; }
-    const par = Object.values(j.Peer || {}).find(es);
-    console.log(!par ? "ausente" : par.Online ? "conectado" : "apagado");
-  });' "$COORDINADOR")
-NODO_ID="${RED[0]:-}"
-[[ -n "$NODO_ID" ]] || NODO_ID=$(hostname | tr '[:upper:]' '[:lower:]')
 ES_COORDINADOR=0
-case "${RED[1]:-ausente}" in
-  sin)       aviso "Sin coordinador configurado: el nodo funcionara solo." ;;
-  propio)    ES_COORDINADOR=1; ok "Este equipo es el coordinador del cluster ($COORDINADOR)" ;;
-  conectado) ok "Coordinador $COORDINADOR: en la misma red y encendido" ;;
-  apagado)   aviso "El coordinador $COORDINADOR esta en la red pero apagado ahora. El nodo se conecta solo cuando se encienda." ;;
-  *) falla "El coordinador $COORDINADOR no aparece en tu red Tailscale.
-           Este equipo esta en otra red (tailnet). Acepta la invitacion del grupo,
-           cerra sesion en Tailscale (tailscale logout) y entra con esa cuenta.
-           Si el coordinador cambio de direccion, actualiza cluster.json (git pull)." ;;
-esac
+if [[ "$MODO_RED" == "local" ]]; then
+  paso "2/9 Red local (sin Tailscale)"
+  # IP del nodo: IP_NODO, o la IPv4 de la interfaz conectada que tiene puerta de enlace.
+  if [[ -n "${IP_NODO:-}" ]]; then IP_TS="$IP_NODO"
+  else
+    IP_TS=$(pw "Get-NetIPConfiguration | Where-Object { \$_.IPv4DefaultGateway -and \$_.NetAdapter.Status -eq 'Up' } | ForEach-Object { \$_.IPv4Address.IPAddress } | Select-Object -First 1" || true)
+  fi
+  [[ "$IP_TS" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || falla "No se encontro la IP de la red local. Indicala a mano:
+           IP_NODO=192.168.x.y bash scripts/instalar-nodo.sh --sin-tailscale"
+  ok "IP de la red local: $IP_TS (si no es la correcta, volver a instalar con IP_NODO=...)"
+  NODO_ID=$(hostname | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n-' '-')
+  if [[ -z "$COORDINADOR" ]]; then
+    aviso "Sin coordinador configurado: el nodo funcionara solo."
+  else
+    HOST_COORD=$(node -e 'try{console.log(new URL(process.argv[1]).hostname.toLowerCase())}catch{}' "$COORDINADOR")
+    if [[ "$HOST_COORD" == "$IP_TS" || "$HOST_COORD" == "localhost" || "$HOST_COORD" == "127.0.0.1" || "$HOST_COORD" == "$NODO_ID" ]]; then
+      ES_COORDINADOR=1; ok "Este equipo es el coordinador del cluster ($COORDINADOR)"
+    elif curl -s -o /dev/null --max-time 4 "$COORDINADOR/"; then
+      ok "Coordinador $COORDINADOR: responde"
+    else
+      aviso "El coordinador $COORDINADOR no responde ahora. El nodo se conecta solo cuando se encienda.
+           Si esa no es su direccion en esta red, cambiar \"coordinador\" en cluster.json
+           (o instalar con COORDINADOR=http://<ip-del-balanceador>:3000)."
+    fi
+  fi
+else
+  paso "2/9 Tailscale y red del grupo"
+  TS=""
+  if command -v tailscale >/dev/null 2>&1; then TS="tailscale"
+  elif [[ -x "/c/Program Files/Tailscale/tailscale.exe" ]]; then TS="/c/Program Files/Tailscale/tailscale.exe"
+  fi
+  [[ -n "$TS" ]] || falla "Tailscale no esta instalado. Usa INSTALAR.bat o descargalo de tailscale.com/download."
+  IP_TS=$("$TS" ip -4 2>/dev/null | tr -d '\r' | head -n1 || true)
+  [[ "$IP_TS" == 100.* ]] || falla "Tailscale esta instalado pero no conectado. Abrilo e inicia sesion con la cuenta invitada al grupo."
+  ok "IP de Tailscale: $IP_TS"
+
+  # Linea 1: id del nodo = nombre del equipo en Tailscale (unico dentro de la red;
+  #          si dos PCs se llaman igual, Tailscale le agrega "-1" a una).
+  # Linea 2: donde esta el coordinador respecto de este equipo.
+  mapfile -t RED < <("$TS" status --json 2>/dev/null | tr -d '\r' | node -e '
+    let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
+      let j = {}; try { j = JSON.parse(s); } catch {}
+      const yo = j.Self || {};
+      const id = ((yo.DNSName || "").split(".")[0] || yo.HostName || "").toLowerCase().replace(/[^a-z0-9-]/g, "-");
+      console.log(id);
+      let host = ""; try { host = new URL(process.argv[1]).hostname.toLowerCase(); } catch {}
+      if (!host) { console.log("sin"); return; }
+      const nombres = p => [p.HostName || "", (p.DNSName || "").replace(/\.$/, ""), (p.DNSName || "").split(".")[0]]
+        .map(x => x.toLowerCase());
+      const es = p => (p.TailscaleIPs || []).includes(host) || nombres(p).includes(host);
+      if (es(yo)) { console.log("propio"); return; }
+      const par = Object.values(j.Peer || {}).find(es);
+      console.log(!par ? "ausente" : par.Online ? "conectado" : "apagado");
+    });' "$COORDINADOR")
+  NODO_ID="${RED[0]:-}"
+  [[ -n "$NODO_ID" ]] || NODO_ID=$(hostname | tr '[:upper:]' '[:lower:]')
+  case "${RED[1]:-ausente}" in
+    sin)       aviso "Sin coordinador configurado: el nodo funcionara solo." ;;
+    propio)    ES_COORDINADOR=1; ok "Este equipo es el coordinador del cluster ($COORDINADOR)" ;;
+    conectado) ok "Coordinador $COORDINADOR: en la misma red y encendido" ;;
+    apagado)   aviso "El coordinador $COORDINADOR esta en la red pero apagado ahora. El nodo se conecta solo cuando se encienda." ;;
+    *) falla "El coordinador $COORDINADOR no aparece en tu red Tailscale.
+             Este equipo esta en otra red (tailnet). Acepta la invitacion del grupo,
+             cerra sesion en Tailscale (tailscale logout) y entra con esa cuenta.
+             Si el coordinador cambio de direccion, actualiza cluster.json (git pull)." ;;
+  esac
+fi
 ok "Id del nodo: $NODO_ID"
 
 # =====================================================================
@@ -494,7 +535,7 @@ node -e '
   fs.writeFileSync(ruta, JSON.stringify(nuevo, null, 2) + "\n");
 ' "$(cygpath -m "$BASE/config.json")" "$(node -e 'console.log(JSON.stringify({
     id: process.argv[1], gpu: process.argv[2], backend: process.argv[3], vramMB: +process.argv[4],
-    dispositivo: process.argv[5], ipTailscale: process.argv[6],
+    dispositivo: process.argv[5], ip: process.argv[6], red: process.argv[17],
     llamaTag: process.argv[7], llamaServer: process.argv[8],
     modelo: process.argv[9], modeloNombre: process.argv[10],
     contextoPorConsulta: +process.argv[11], paralelo: +process.argv[12],
@@ -502,15 +543,17 @@ node -e '
     coordinador: process.argv[16]
   }))' "$NODO_ID" "$GPU_NOMBRE" "$BACKEND" "$VRAM_MB" "$DISPOSITIVO" "$IP_TS" \
        "$LLAMA_TAG" "llama.cpp/llama-server.exe" "modelos/$MODELO_ARCHIVO" "$MODELO_ARCHIVO" \
-       "$CONTEXTO_POR_CONSULTA" "$PARALELO" "${TPS:-0}" "$PUERTO_LLAMA" "$PUERTO_AGENTE" "$COORDINADOR")" "$FLEXIBLES"
+       "$CONTEXTO_POR_CONSULTA" "$PARALELO" "${TPS:-0}" "$PUERTO_LLAMA" "$PUERTO_AGENTE" "$COORDINADOR" "$MODO_RED")" "$FLEXIBLES"
 ok "config.json generado"
 
 # Firewall: puertos del nodo en todos los equipos; el del balanceador solo en el coordinador.
 existe_regla() { [[ -n "$(pw "Get-NetFirewallRule -DisplayName '$1' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Name")" ]]; }
-comando_regla() { echo "New-NetFirewallRule -DisplayName '$1' -Direction Inbound -Protocol TCP -LocalPort $2 -RemoteAddress 100.64.0.0/10 -Action Allow -Profile Any | Out-Null"; }
+# Solo desde la red del cluster: Tailscale (100.64.0.0/10) o, con --sin-tailscale, la subred local.
+if [[ "$MODO_RED" == "local" ]]; then REMOTAS="LocalSubnet"; NOMBRE_RED="red local"; else REMOTAS="100.64.0.0/10"; NOMBRE_RED="Tailscale"; fi
+comando_regla() { echo "New-NetFirewallRule -DisplayName '$1' -Direction Inbound -Protocol TCP -LocalPort $2 -RemoteAddress $REMOTAS -Action Allow -Profile Any | Out-Null"; }
 REGLAS=()   # "nombre|puertos"
-REGLA_NODO="Nodo LLM (Tailscale)"
-REGLA_BAL="Balanceador Alan (Tailscale)"
+REGLA_NODO="Nodo LLM ($NOMBRE_RED)"
+REGLA_BAL="Balanceador Alan ($NOMBRE_RED)"
 if existe_regla "$REGLA_NODO"; then ok "Regla de firewall '$REGLA_NODO' ya existe"
 else REGLAS+=("$REGLA_NODO|$PUERTO_LLAMA,$PUERTO_AGENTE"); fi
 if (( ES_COORDINADOR == 1 )); then
@@ -521,7 +564,7 @@ if (( ${#REGLAS[@]} > 0 )); then
   FW_PS1="$BASE/descargas/firewall.ps1"
   : > "$FW_PS1"
   for r in "${REGLAS[@]}"; do comando_regla "${r%%|*}" "${r##*|}" >> "$FW_PS1"; done
-  echo "   Windows va a pedir permiso de administrador para abrir puertos (solo para la red Tailscale)."
+  echo "   Windows va a pedir permiso de administrador para abrir puertos (solo para la $NOMBRE_RED)."
   pw "Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"$(cygpath -w "$FW_PS1")\"'" >/dev/null 2>&1 || true
   for r in "${REGLAS[@]}"; do
     if existe_regla "${r%%|*}"; then ok "Regla de firewall creada: ${r%%|*} (puertos ${r##*|})"
@@ -539,9 +582,9 @@ cat <<EOF
  NODO LISTO: $NODO_ID  |  $GPU_NOMBRE  |  $IP_TS
 =====================================================================
  Iniciar:   doble clic en  $BASE_W\\iniciar-nodo.bat
- Probar:    bash probar-nodo.sh                    (en este equipo)
-            bash probar-nodo.sh $IP_TS          (desde otro nodo)
-            bash probar-nodo.sh --todos            (todos los equipos de la red)
+ Probar:    bash scripts/probar-nodo.sh                    (en este equipo)
+            bash scripts/probar-nodo.sh $IP_TS          (desde otro nodo)
+            bash scripts/probar-nodo.sh --todos            (equipos de la red Tailscale)
  Logs:      $BASE_W\\logs
  Coordinador: ${COORDINADOR:-ninguno}
 =====================================================================

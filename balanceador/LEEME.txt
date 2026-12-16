@@ -27,11 +27,13 @@ SERVIDOR LINUX (Ubuntu, servicio de systemd)
          mkdir -p ~/alan-datos
          echo "ALAN_DB=/home/arturo/alan-datos/alan.db" > balanceador/.env
     3. Servicio (si el usuario o la carpeta cambian, editar el .service):
-         sudo cp balanceador/alan-balanceador.service /etc/systemd/system/
+         sudo cp balanceador/despliegue/alan-balanceador.service /etc/systemd/system/
          sudo systemctl daemon-reload
          sudo systemctl enable --now alan-balanceador
     4. Firewall, si ufw esta activo (puerto 3000 solo para Tailscale):
          sudo ufw allow from 100.64.0.0/10 to any port 3000 proto tcp
+       (sin Tailscale, en una red local: la subred local, por ejemplo 192.168.1.0/24;
+        ver README.md, seccion 6)
   Uso diario:
     git pull && (cd balanceador && npm ci --omit=dev)
     sudo systemctl restart alan-balanceador     (despues de un git pull)
@@ -95,7 +97,9 @@ CREAR ARCHIVOS (DESCARGAR LO QUE ESCRIBE ALAN)
 USUARIOS DE PRUEBA
   La primera vez que arranca, el balanceador crea tres usuarios con
   conversaciones de ejemplo (scripts/semilla.js):
-    arturo / arturo123      ariel / ariel123      guillermo / guillermo123
+    admin1 / admin123      admin2 / admin123      admin3 / admin123
+  Son GENERICOS y estan en este repositorio publico: cambiarlos en cada instalacion
+  (USUARIOS en scripts/semilla.js antes del primer arranque, o la clave desde Perfil).
   Para empezar de cero: apagar el balanceador y borrar el archivo de la base
   (alan.db con sus alan.db-wal y alan.db-shm), o bien
   "node scripts/semilla.js --reiniciar" (borra usuarios y conversaciones,
@@ -292,6 +296,9 @@ CARPETAS (aplicacion Express por capas)
   Pagina nueva: vistas/<nombre>.html + css/vistas/<nombre>.css + js/vistas/<nombre>.js,
   la ruta en src/routes/paginas.routes.js. Una clase que usan varias paginas va en base.css.
   pruebas/                    nodo simulado y pruebas automaticas
+  despliegue/                 alan-balanceador.service (systemd, servidor Linux) y
+                              Caddyfile (HTTPS opcional por el tunel de playit)
+  iniciar-balanceador.bat     lo abre en Windows;  iniciar-balanceador.sh  en Linux
 
   Para agregar una ruta: el controlador en src/controllers/, la ruta en src/routes/ (y, si
   es un grupo nuevo, montarlo en src/routes/index.js). El SQL va en src/models/.

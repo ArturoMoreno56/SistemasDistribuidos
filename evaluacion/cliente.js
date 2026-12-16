@@ -17,7 +17,7 @@ function urlBalanceador(urlArg) {
 
 // ALAN_CUENTAS = "usuario:clave,usuario:clave". Sin la variable, las de scripts/semilla.js.
 function cuentas() {
-  return (process.env.ALAN_CUENTAS || 'arturo:arturo123,ariel:ariel123,guillermo:guillermo123')
+  return (process.env.ALAN_CUENTAS || 'admin1:admin123,admin2:admin123,admin3:admin123')
     .split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
       const i = s.indexOf(':');
       if (i < 1) throw new Error(`ALAN_CUENTAS mal escrita: "${s}" (formato usuario:clave)`);

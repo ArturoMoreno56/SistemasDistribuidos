@@ -126,7 +126,7 @@ const modeloDeArchivo = (archivo) => cfg.modelos.find((m) => m.archivo === archi
 
 // Devuelve el motivo por el que el nodo no puede entrar al cluster, o null si esta bien.
 function motivoRechazo(info) {
-  if (!info.urlInferencia) return 'falta urlInferencia (el nodo no encontro su IP de Tailscale)';
+  if (!info.urlInferencia) return 'falta urlInferencia (el nodo no encontro su IP: Tailscale o "ip" en su config.json)';
   if (!Number.isInteger(info.paralelo) || info.paralelo < 1) return 'el campo "paralelo" no es valido';
   if (!modeloDeArchivo(info.modelo)) {
     return `modelo distinto: tiene "${info.modelo}" y el cluster usa ${cfg.modelos.map((m) => `"${m.archivo}"`).join(' o ')}`;

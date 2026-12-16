@@ -19,10 +19,10 @@ PRIMERA VEZ EN UN EQUIPO (sirve igual para el nodo 2, 3, 4...)
   Si algo falla, el instalador dice que falta. Arreglarlo y volver a hacer
   doble clic: no repite lo que ya hizo y continua las descargas cortadas.
 
-  Alternativa desde Git Bash:   bash instalar-nodo.sh [--sin-benchmark] [--modelo avanzado]
+  Alternativa desde Git Bash:   bash scripts/instalar-nodo.sh [--sin-benchmark] [--modelo avanzado]
   --modelo elige que modelo de cluster.json "modelos" sirve este nodo (uno por nodo).
   Sin la opcion: el que ya tenia, o "rapido". "avanzado" (Qwen3 14B, ~9 GB) necesita una
-  GPU de 15 GB o mas. Para volver al de siempre: bash instalar-nodo.sh --modelo rapido
+  GPU de 15 GB o mas. Para volver al de siempre: bash scripts/instalar-nodo.sh --modelo rapido
 
 NODO FLEXIBLE (GPU de 16 GB: los dos modelos, uno a la vez)
   Doble clic en  nodo\INSTALAR-FLEXIBLE.bat  y esperar. Hace todo solo:
@@ -32,19 +32,30 @@ NODO FLEXIBLE (GPU de 16 GB: los dos modelos, uno a la vez)
        lo verifica con sha256, mide los dos modelos y guarda la configuracion)
     4. vuelve a abrir el nodo
   Si algo se corta (por ejemplo la descarga), volver a hacer doble clic: sigue donde quedo.
-  A mano: INSTALAR.bat --flexible   (o: bash instalar-nodo.sh --flexible)
+  A mano: INSTALAR.bat --flexible   (o: bash scripts/instalar-nodo.sh --flexible)
   Descarga, verifica y mide todos los modelos de cluster.json que entran en la GPU y los
   guarda en config.json ("modelosFlexibles"). El nodo arranca con Alan rapido y el
   balanceador le pide cargar Alan avanzado cuando alguien lo pide (unos 10 s); sin pedidos
   del avanzado por 5 minutos vuelve al rapido. Se recuerda en las proximas instalaciones;
-  para quitarlo: bash instalar-nodo.sh --sin-flexible. Necesita el agente 1.2.0.
+  para quitarlo: bash scripts/instalar-nodo.sh --sin-flexible. Necesita el agente 1.2.0.
+
+SIN TAILSCALE (TODOS LOS EQUIPOS EN LA MISMA RED LOCAL)
+  1. En cluster.json, "coordinador": "http://<ip-local-del-balanceador>:3000".
+  2. En una consola en nodo\:   INSTALAR.bat --sin-tailscale
+     (flexible: INSTALAR-FLEXIBLE.bat --sin-tailscale)
+     No instala Tailscale, usa la IP de la red local (o la de IP_NODO, desde Git Bash:
+     IP_NODO=192.168.1.21 bash scripts/instalar-nodo.sh --sin-tailscale), el nombre del
+     equipo como id, y abre el firewall solo para la subred local.
+     Se recuerda en config.json ("red": "local"). Para volver: INSTALAR.bat --con-tailscale
+  3. El balanceador tiene que tener el puerto 3000 abierto para la red local.
+  Detalle en README.md (raiz del repositorio), seccion 6.
 
 USAR EL NODO
   Iniciar:  doble clic en  nodo\iniciar-nodo.bat
             (dejar la ventana abierta; Ctrl+C para apagar)
-  Probar:   bash probar-nodo.sh                -> este equipo
-            bash probar-nodo.sh 100.x.y.z      -> otro nodo
-            bash probar-nodo.sh --todos        -> todos los equipos de la red
+  Probar:   bash scripts/probar-nodo.sh             -> este equipo (desde Git Bash, en nodo/)
+            bash scripts/probar-nodo.sh 100.x.y.z   -> otro nodo
+            bash scripts/probar-nodo.sh --todos     -> todos los equipos de la red Tailscale
   Logs:     nodo\logs\
 
   El nodo se anuncia solo al coordinador (direccion en cluster.json).
@@ -53,7 +64,7 @@ USAR EL NODO
 METRICAS DE HARDWARE (se ven en la pagina Nodos del balanceador)
   El agente las lee cada 3 s y las envia con el latido:
   - GPU NVIDIA: con nvidia-smi. Uso, memoria de video, temperatura y potencia.
-  - GPU AMD o Intel: con metricas-gpu.ps1 (contadores de Windows). Uso y
+  - GPU AMD o Intel: con scripts\metricas-gpu.ps1 (contadores de Windows). Uso y
     memoria de video. Temperatura y potencia no se pueden leer de forma
     estandar: la pagina muestra "No disponible".
   - Procesador y memoria del equipo: en todos.
@@ -64,8 +75,12 @@ METRICAS DE HARDWARE (se ven en la pagina Nodos del balanceador)
 CARPETAS (todo dentro del proyecto, nada en el Escritorio ni en otro lado)
   cluster.json          COMPARTIDO: version de llama.cpp, modelo y su sha256,
                         contexto, puertos, coordinador.
-  nodo\*.js *.sh *.bat  COMPARTIDO: los scripts, se ejecutan desde aca
-       *.ps1            (metricas-gpu.ps1 lo inicia el agente, no se abre a mano).
+  nodo\*.bat            COMPARTIDO: lo que se abre con doble clic (INSTALAR.bat,
+                        INSTALAR-FLEXIBLE.bat, iniciar-nodo.bat).
+  nodo\agente.js        COMPARTIDO: el agente (lo abre iniciar-nodo.bat).
+  nodo\scripts\         COMPARTIDO: instaladores (instalar.ps1, instalar-nodo.sh,
+                        flexible.ps1), probar-nodo.sh y metricas-gpu.ps1 (lo inicia
+                        el agente). No hace falta abrirlos a mano.
   nodo\llama.cpp\       DE CADA EQUIPO (vacias en el repositorio, las llena
   nodo\modelos\         el instalador; git las ignora):
   nodo\descargas\         llama.cpp segun la GPU, el modelo, los zip
@@ -73,7 +88,8 @@ CARPETAS (todo dentro del proyecto, nada en el Escritorio ni en otro lado)
   nodo\config.json        y la configuracion de este equipo.
   config.json se regenera en cada instalacion: no editarlo a mano (salvo
   "argumentosExtra", que se conserva). El id del nodo es el nombre del
-  equipo en Tailscale, que es unico dentro de la red. Las rutas son
+  equipo en Tailscale, que es unico dentro de la red (sin Tailscale, el
+  nombre del equipo en Windows). Las rutas son
   relativas: se puede mover la carpeta del proyecto sin reinstalar.
 
 ACTUALIZAR

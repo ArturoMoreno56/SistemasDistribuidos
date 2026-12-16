@@ -145,7 +145,7 @@ Lo que se evalúa en la materia es la **infraestructura distribuida**: balanceo,
   - El firewall de Windows de cada nodo se abre solo para `100.64.0.0/10`.
 - **Servidor del balanceador:**
   - Ubuntu Server 26.04 en la casa de Arturo: 8 núcleos, 15 GB de RAM, sin GPU.
-  - Corre como servicio de systemd (`alan-balanceador.service`), arranca con el equipo y se reinicia solo. Usa menos de 100 MB de RAM.
+  - Corre como servicio de systemd (`balanceador/despliegue/alan-balanceador.service`), arranca con el equipo y se reinicia solo. Usa menos de 100 MB de RAM.
   - La base de datos está fuera del repositorio (`/home/arturo/alan-datos/alan.db`, ruta en `balanceador/.env`).
   - Hasta el 17/11/2026 corría en la PC de Arturo, junto al nodo 1. Se separó para que apagar esa PC solo tumbe un nodo.
 - **Puertos:**
@@ -180,7 +180,7 @@ Lo que se evalúa en la materia es la **infraestructura distribuida**: balanceo,
 
 ### 4.1 Instalación (`nodo/INSTALAR.bat`)
 
-Un solo punto de entrada para cualquier PC nueva. `INSTALAR.bat` llama a `instalar.ps1`, que a su vez ejecuta `instalar-nodo.sh`.
+Un solo punto de entrada para cualquier PC nueva. `INSTALAR.bat` llama a `scripts/instalar.ps1`, que a su vez ejecuta `scripts/instalar-nodo.sh`. Con `--sin-tailscale` se instala para una red local, sin Tailscale (ver `README.md`, sección 6).
 
 1. Instala con winget lo que falte: Git, Node LTS y Tailscale. Conecta Tailscale y revisa el driver de la GPU.
 2. Lee `cluster.json`. Usa como identificador del nodo su nombre en Tailscale, que es único en la tailnet. Falla si el coordinador no está en la misma tailnet.
@@ -563,9 +563,9 @@ HTML, CSS y JavaScript sin compilación ni frameworks. Toda la estética está e
 
   | Usuario | Contraseña |
   |---|---|
-  | `arturo` | `arturo123` |
-  | `ariel` | `ariel123` |
-  | `guillermo` | `guillermo123` |
+  | `admin1` | `admin123` |
+  | `admin2` | `admin123` |
+  | `admin3` | `admin123` |
 
 - Cada uno tiene conversaciones de ejemplo, creadas por `scripts/semilla.js`.
 - Freno a la prueba de contraseñas: 10 intentos fallidos por equipo cada 5 minutos.

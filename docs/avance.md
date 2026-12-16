@@ -2,7 +2,16 @@
 
 Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesion de trabajo.
 
-Descripcion completa del proyecto (para armar la documentacion final): `DESCRIPCION_PROYECTO.md` en la raiz.
+Descripcion completa del proyecto (para armar la documentacion final): `docs/DESCRIPCION_PROYECTO.md`. Guia general del repositorio: `README.md` en la raiz.
+
+## 16/12/2026 - README, carpetas ordenadas y nodos sin Tailscale (agente 1.2.1)
+
+- `README.md` en la raiz para quien recibe el repositorio (el docente lo pidio; el repo pasa a publico): que es (proyecto del curso), guia rapida para armarlo en casa, estructura, modulos y como se conectan, instalacion con y sin Tailscale, los .bat, configuracion, Alan, como agregar modelos, credenciales, pruebas, problemas frecuentes y como publicar la web (Tailscale Funnel, Cloudflare Tunnel, playit + Caddy, puerto del router).
+- Carpetas: los scripts del nodo pasan a `nodo/scripts/` (en `nodo/` quedan los .bat, `agente.js` y `LEEME.txt`); `Caddyfile` y `alan-balanceador.service` a `balanceador/despliegue/`; `DESCRIPCION_PROYECTO.md` a `docs/`.
+- Sin Tailscale: `INSTALAR.bat --sin-tailscale` (red local). IP de la interfaz con puerta de enlace o `IP_NODO`, id = nombre del equipo, firewall para `LocalSubnet`, se recuerda en `config.json` (`"red": "local"`; `--con-tailscale` lo quita). `config.json` guarda la IP en `ip`.
+- Agente 1.2.1: toma la IP de `IP_NODO`, `ip` o `ipTailscale` de `config.json`, o Tailscale; `metricas-gpu.ps1` desde `scripts/`.
+- Probado: 46 pruebas del balanceador bien; arranque del README con base temporal y un nodo simulado (login, chat en streaming); deteccion de la IP local en pcarturomesa (192.168.100.7); sintaxis de los .ps1 y del .sh. **No probado:** una instalacion completa con `--sin-tailscale` en un nodo real.
+- Al actualizar cada nodo: `git pull` y volver a abrir `iniciar-nodo.bat`. Si un `INSTALAR-FLEXIBLE.bat` viejo hace el `git pull` que mueve los scripts, la primera vez falla al buscar `instalar.ps1`: volver a hacer doble clic.
 
 ## 18/11/2026 (tarde) - Flexibles: ceder por ocupacion (balanceador 0.12.2)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Inicia el balanceador de Alan en Linux (equivalente a iniciar-balanceador.bat).
 # Uso manual:  bash iniciar-balanceador.sh
-# En el servidor lo arranca systemd (ver alan-balanceador.service y LEEME.txt).
+# En el servidor lo arranca systemd (ver despliegue/alan-balanceador.service y LEEME.txt).
 set -euo pipefail
 cd "$(dirname "$0")"
 

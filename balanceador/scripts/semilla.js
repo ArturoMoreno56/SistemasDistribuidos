@@ -8,9 +8,11 @@
  *   node scripts/semilla.js --reiniciar   BORRA usuarios y conversaciones y los crea de nuevo
  *                                         (el registro de consultas se conserva)
  *
- * Para cambiar nombres o contrasenas: editar USUARIOS y ejecutar con --reiniciar.
- * Las contrasenas se guardan con hash (scrypt); este archivo es el unico lugar donde
- * figuran en claro, y son solo para la demo.
+ * Usuarios GENERICOS de prueba (admin1, admin2, admin3, clave admin123). Quien instale el
+ * proyecto tiene que cambiarlos: editar USUARIOS antes del primer arranque (o despues, con
+ * --reiniciar), o cambiar cada clave desde la pagina Perfil. Las contrasenas se guardan con
+ * hash (scrypt); este archivo es el unico lugar donde figuran en claro.
+ * No subir a un repositorio publico un semilla.js con claves reales.
  */
 
 const cfg = require('../src/config');
@@ -18,19 +20,19 @@ const auth = require('../src/services/auth.service');
 const conversacionModel = require('../src/models/conversacion.model');
 
 const USUARIOS = [
-  { usuario: 'arturo', nombre: 'Arturo', clave: 'arturo123' },
-  { usuario: 'ariel', nombre: 'Ariel', clave: 'ariel123' },
-  { usuario: 'guillermo', nombre: 'Guillermo', clave: 'guillermo123' },
+  { usuario: 'admin1', nombre: 'Admin 1', clave: 'admin123' },
+  { usuario: 'admin2', nombre: 'Admin 2', clave: 'admin123' },
+  { usuario: 'admin3', nombre: 'Admin 3', clave: 'admin123' },
 ];
 
 // Conversaciones de ejemplo: [pregunta del usuario, respuesta de Alan]
 const EJEMPLOS = {
-  arturo: [
+  admin1: [
     {
       titulo: 'Qué es la tolerancia a fallos',
       pares: [
         ['¿Qué es la tolerancia a fallos en un sistema distribuido?',
-          'Con mucho gusto, señor Arturo. La tolerancia a fallos es la capacidad de un sistema de seguir prestando servicio aunque alguno de sus componentes deje de funcionar. En lugar de depender de un único equipo, el trabajo se reparte entre varios, de modo que la caída de uno no interrumpe al resto.'],
+          'Con mucho gusto, señor. La tolerancia a fallos es la capacidad de un sistema de seguir prestando servicio aunque alguno de sus componentes deje de funcionar. En lugar de depender de un único equipo, el trabajo se reparte entre varios, de modo que la caída de uno no interrumpe al resto.'],
         ['¿Y cómo se detecta que un nodo se cayó?',
           'Una técnica habitual, señor, es la de los latidos: cada nodo envía una señal breve a intervalos regulares. Si esa señal deja de llegar durante un tiempo convenido, el coordinador lo da por caído y deja de enviarle trabajo.'],
       ],
@@ -43,12 +45,12 @@ const EJEMPLOS = {
       ],
     },
   ],
-  ariel: [
+  admin2: [
     {
       titulo: 'Diferencia entre proceso e hilo',
       pares: [
         ['¿Cuál es la diferencia entre un proceso y un hilo?',
-          'Permítame explicarlo, señor Ariel. Un proceso es un programa en ejecución con su propia memoria, aislada de los demás. Un hilo es una línea de ejecución dentro de un proceso: varios hilos comparten la memoria del proceso al que pertenecen, lo que los hace más livianos, aunque exige cuidado al acceder a los mismos datos.'],
+          'Permítame explicarlo, señor. Un proceso es un programa en ejecución con su propia memoria, aislada de los demás. Un hilo es una línea de ejecución dentro de un proceso: varios hilos comparten la memoria del proceso al que pertenecen, lo que los hace más livianos, aunque exige cuidado al acceder a los mismos datos.'],
       ],
     },
     {
@@ -59,12 +61,12 @@ const EJEMPLOS = {
       ],
     },
   ],
-  guillermo: [
+  admin3: [
     {
       titulo: 'Para qué sirve un balanceador de carga',
       pares: [
         ['¿Para qué sirve un balanceador de carga?',
-          'Con mucho gusto, señor Guillermo. Un balanceador de carga recibe las solicitudes de los usuarios y las reparte entre varios servidores, de modo que ninguno quede sobrecargado mientras otros permanecen ociosos. Además, si un servidor deja de responder, dirige el trabajo a los restantes.'],
+          'Con mucho gusto, señor. Un balanceador de carga recibe las solicitudes de los usuarios y las reparte entre varios servidores, de modo que ninguno quede sobrecargado mientras otros permanecen ociosos. Además, si un servidor deja de responder, dirige el trabajo a los restantes.'],
         ['¿Qué criterio usa para repartir?',
           'Depende de la estrategia elegida, señor. Las más habituales son el turno rotativo, que asigna por orden; la de menos conexiones, que elige al servidor menos ocupado; y la ponderada, que tiene en cuenta la capacidad de cada equipo.'],
       ],
@@ -73,7 +75,7 @@ const EJEMPLOS = {
       titulo: 'Correo para pedir una prórroga',
       pares: [
         ['Redactá un correo corto pidiendo una prórroga de dos días para una entrega.',
-          'Aquí tiene una propuesta, señor:\n\n**Asunto:** Solicitud de prórroga\n\nEstimado profesor:\n\nMe dirijo a usted para solicitar una prórroga de dos días en la entrega del trabajo, debido a un inconveniente técnico que ya estamos resolviendo. Agradezco de antemano su comprensión.\n\nAtentamente,\nGuillermo'],
+          'Aquí tiene una propuesta, señor:\n\n**Asunto:** Solicitud de prórroga\n\nEstimado profesor:\n\nMe dirijo a usted para solicitar una prórroga de dos días en la entrega del trabajo, debido a un inconveniente técnico que ya estamos resolviendo. Agradezco de antemano su comprensión.\n\nAtentamente,\n[Su nombre]'],
       ],
     },
   ],

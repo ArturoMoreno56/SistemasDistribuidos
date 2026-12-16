@@ -6,8 +6,9 @@
 #  3. Revisa el driver de la GPU.
 #  4. Ejecuta instalar-nodo.sh con Git Bash (llama.cpp, modelo, config, firewall).
 #
-#  Uso: doble clic en INSTALAR.bat
-#       o:  powershell -ExecutionPolicy Bypass -File instalar.ps1 [--sin-benchmark]
+#  Uso: doble clic en nodo\INSTALAR.bat
+#       o:  powershell -ExecutionPolicy Bypass -File scripts\instalar.ps1 [--sin-benchmark]
+#  Con --sin-tailscale (red local, ver README.md) no instala ni pide Tailscale.
 #  Se puede ejecutar las veces que haga falta: solo hace lo que falta.
 # =====================================================================
 param([Parameter(ValueFromRemainingArguments = $true)] [string[]] $Resto = @())
@@ -15,7 +16,16 @@ param([Parameter(ValueFromRemainingArguments = $true)] [string[]] $Resto = @())
 # 'Continue' a proposito: con 'Stop', PowerShell 5.1 corta el script cuando un
 # programa externo escribe en stderr aunque haya funcionado.
 $ErrorActionPreference = 'Continue'
-$Kit = $PSScriptRoot
+$Scripts = $PSScriptRoot                 # nodo\scripts
+$Kit = Split-Path $Scripts -Parent       # nodo\
+
+# Red local sin Tailscale: con --sin-tailscale, o si la instalacion anterior fue asi
+# (config.json "red": "local") y no se pidio --con-tailscale.
+$SinTailscale = $Resto -contains '--sin-tailscale'
+if (-not $SinTailscale -and -not ($Resto -contains '--con-tailscale')) {
+  $cfgPrevio = Join-Path $Kit 'config.json'
+  if ((Test-Path $cfgPrevio) -and ((Get-Content $cfgPrevio -Raw) -match '"red":\s*"local"')) { $SinTailscale = $true }
+}
 
 function Paso($t)  { Write-Host "`n== $t ==" -ForegroundColor Cyan }
 function Ok($t)    { Write-Host "   [OK]    $t" -ForegroundColor Green }
@@ -65,8 +75,8 @@ function Version-Node {
 Write-Host "Instalador del nodo - cluster Alan" -ForegroundColor White
 Write-Host "Equipo: $env:COMPUTERNAME    Carpeta del kit: $Kit"
 
-if (-not (Test-Path (Join-Path $Kit 'instalar-nodo.sh'))) { Falla "No se encontro instalar-nodo.sh junto a este script." }
-if (-not (Test-Path (Join-Path $Kit '..\cluster.json')) -and -not (Test-Path (Join-Path $Kit 'cluster.json'))) {
+if (-not (Test-Path (Join-Path $Scripts 'instalar-nodo.sh'))) { Falla "No se encontro instalar-nodo.sh junto a este script." }
+if (-not (Test-Path (Join-Path $Kit '..\cluster.json'))) {
   Falla "No se encontro cluster.json. Descarga el repositorio completo, no solo la carpeta nodo."
 }
 
@@ -87,31 +97,40 @@ elseif ($vn -lt 18) {
 if ($vn -lt 18) { Falla "No se pudo instalar Node.js 18 o superior. Instalalo a mano: winget install OpenJS.NodeJS.LTS" }
 Ok "Node.js $(node -v)"
 
-$ts = Buscar-Tailscale
-if (-not $ts) { Instalar-Winget 'Tailscale' 'Tailscale.Tailscale'; $ts = Buscar-Tailscale }
-if (-not $ts) { Falla "No se pudo instalar Tailscale. Descargalo de https://tailscale.com/download" }
-Ok "Tailscale: $ts"
+if ($SinTailscale) {
+  Ok "Red local (--sin-tailscale): no hace falta Tailscale"
+} else {
+  $ts = Buscar-Tailscale
+  if (-not $ts) { Instalar-Winget 'Tailscale' 'Tailscale.Tailscale'; $ts = Buscar-Tailscale }
+  if (-not $ts) { Falla "No se pudo instalar Tailscale. Descargalo de https://tailscale.com/download" }
+  Ok "Tailscale: $ts"
+}
 
 # ---------------------------------------------------------------------
-Paso "2/4 Conexion a Tailscale"
-# Recien instalado, el servicio de Tailscale tarda unos segundos en arrancar.
-for ($i = 0; $i -lt 30; $i++) {
-  $svc = Get-Service -Name Tailscale -ErrorAction SilentlyContinue
-  if ($svc -and $svc.Status -eq 'Running') { break }
-  if ($svc -and $i -eq 0) { Start-Service -Name Tailscale -ErrorAction SilentlyContinue }
-  Start-Sleep -Seconds 1
-}
-$ip = (& $ts ip -4 2>$null | Select-Object -First 1)
-if ("$ip" -notlike '100.*') {
-  Aviso "Tailscale no esta conectado."
-  Write-Host "   Se abre el navegador: inicia sesion con la cuenta con la que aceptaste"
-  Write-Host "   la invitacion a la red del grupo (pedile la invitacion a Arturo)."
-  & $ts up | Out-Host
-  Start-Sleep -Seconds 2
+if ($SinTailscale) {
+  Paso "2/4 Red local"
+  Ok "Se usa la IP de la red local; la elige instalar-nodo.sh (o la variable IP_NODO)"
+} else {
+  Paso "2/4 Conexion a Tailscale"
+  # Recien instalado, el servicio de Tailscale tarda unos segundos en arrancar.
+  for ($i = 0; $i -lt 30; $i++) {
+    $svc = Get-Service -Name Tailscale -ErrorAction SilentlyContinue
+    if ($svc -and $svc.Status -eq 'Running') { break }
+    if ($svc -and $i -eq 0) { Start-Service -Name Tailscale -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 1
+  }
   $ip = (& $ts ip -4 2>$null | Select-Object -First 1)
+  if ("$ip" -notlike '100.*') {
+    Aviso "Tailscale no esta conectado."
+    Write-Host "   Se abre el navegador: inicia sesion con la cuenta con la que aceptaste"
+    Write-Host "   la invitacion a la red del grupo (pedile la invitacion a Arturo)."
+    & $ts up | Out-Host
+    Start-Sleep -Seconds 2
+    $ip = (& $ts ip -4 2>$null | Select-Object -First 1)
+  }
+  if ("$ip" -notlike '100.*') { Falla "Tailscale sigue sin conectar. Abrilo desde la bandeja del sistema, inicia sesion y volve a ejecutar." }
+  Ok "IP de Tailscale: $ip"
 }
-if ("$ip" -notlike '100.*') { Falla "Tailscale sigue sin conectar. Abrilo desde la bandeja del sistema, inicia sesion y volve a ejecutar." }
-Ok "IP de Tailscale: $ip"
 
 # ---------------------------------------------------------------------
 Paso "3/4 GPU y driver"
@@ -141,6 +160,8 @@ if ($nvidia) {
 # ---------------------------------------------------------------------
 Paso "4/4 Instalador del nodo (Git Bash)"
 $env:CHERE_INVOKING = '1'   # que Git Bash no cambie de carpeta al iniciar
-$script = (Join-Path $Kit 'instalar-nodo.sh') -replace '\\', '/'
-& $bash --login $script @Resto
+$script = (Join-Path $Scripts 'instalar-nodo.sh') -replace '\\', '/'
+$opciones = @($Resto | Where-Object { $_ -ne '--sin-tailscale' })
+if ($SinTailscale) { $opciones += '--sin-tailscale' }
+& $bash --login $script @opciones
 exit $LASTEXITCODE

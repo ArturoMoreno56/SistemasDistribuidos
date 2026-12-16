@@ -59,7 +59,7 @@ const CONFIG_PRUEBA = {
 };
 
 // Los usuarios que crea el balanceador la primera vez (scripts/semilla.js)
-const CLAVES = { arturo: 'arturo123', ariel: 'ariel123', guillermo: 'guillermo123' };
+const CLAVES = { admin1: 'admin123', admin2: 'admin123', admin3: 'admin123' };
 const TEXTO_5 = 'señor p2 p3 p4 p5 '; // lo que genera el nodo simulado para 5 tokens
 
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -74,12 +74,12 @@ async function esperar(condicion, descripcion, ms = 5000) {
   }
 }
 
-let sesionArturo = ''; // cookie; es la que usan las pruebas que no dicen otra cosa
+let sesionAdmin1 = ''; // cookie; es la que usan las pruebas que no dicen otra cosa
 
 // Pedido a la API. Devuelve { estadoHttp, cuerpo, cabeceras }.
 async function api(ruta, opciones = {}) {
   const cabeceras = { ...(opciones.cabeceras || {}) };
-  const cookie = opciones.cookie === undefined ? sesionArturo : opciones.cookie;
+  const cookie = opciones.cookie === undefined ? sesionAdmin1 : opciones.cookie;
   if (cookie) cabeceras.Cookie = cookie;
   let body;
   if (opciones.crudo !== undefined) body = opciones.crudo;
@@ -118,7 +118,7 @@ async function crearConversacion(cookie) {
  *   cookie, senal, alEvento
  */
 async function chat(opciones = {}) {
-  const cookie = opciones.cookie === undefined ? sesionArturo : opciones.cookie;
+  const cookie = opciones.cookie === undefined ? sesionAdmin1 : opciones.cookie;
   const conversacion = opciones.conversacion || await crearConversacion(cookie);
   let cuerpo;
   if (opciones.reintentar) cuerpo = { reintentar: true };
@@ -207,7 +207,7 @@ async function principal() {
   };
   let A; // rapido: 100 t/s, 2 slots
   let B; // lento:   40 t/s, 1 slot
-  let sesionAriel = '';
+  let sesionAdmin2 = '';
 
   // Cuando los dos estan libres y sin penalizar
   const reposo = () => esperar(async () => {
@@ -239,30 +239,30 @@ async function principal() {
     });
 
     await prueba('login: clave incorrecta 401, clave correcta entrega la sesion (RF-01)', async () => {
-      const mal = await iniciarSesion('arturo', 'otra-clave');
+      const mal = await iniciarSesion('admin1', 'otra-clave');
       assert.strictEqual(mal.estadoHttp, 401);
       assert.strictEqual(mal.cuerpo.error, 'credenciales');
       assert.strictEqual(mal.cookie, '');
       assert.strictEqual((await iniciarSesion('nadie', 'x')).estadoHttp, 401);
       assert.strictEqual((await api('/api/login', { metodo: 'POST', crudo: 'no es json', cookie: '' })).estadoHttp, 400);
 
-      const bien = await iniciarSesion('arturo');
+      const bien = await iniciarSesion('admin1');
       assert.strictEqual(bien.estadoHttp, 200);
-      assert.deepStrictEqual(bien.cuerpo, { usuario: 'arturo', nombre: 'Arturo' });
+      assert.deepStrictEqual(bien.cuerpo, { usuario: 'admin1', nombre: 'Admin 1' });
       assert.match(bien.cabeceras.get('set-cookie'), /HttpOnly/);
-      sesionArturo = bien.cookie;
+      sesionAdmin1 = bien.cookie;
       const s = await api('/api/sesion');
       assert.deepStrictEqual(s.cuerpo, {
-        usuario: 'arturo', nombre: 'Arturo', asistente: 'Alan',
+        usuario: 'admin1', nombre: 'Admin 1', asistente: 'Alan',
         limites: { maxCaracteresMensaje: 8000, maxCaracteresAdjunto: MAX_ADJUNTO },
       });
       // Mayusculas y espacios en el nombre de usuario no impiden entrar
-      assert.strictEqual((await iniciarSesion(' Arturo ', CLAVES.arturo)).estadoHttp, 200);
+      assert.strictEqual((await iniciarSesion(' ADMIN1 ', CLAVES.admin1)).estadoHttp, 200);
     });
 
     await prueba('una cookie alterada o vencida no sirve; cerrar sesion la borra (RF-04)', async () => {
-      const [datos, firma] = sesionArturo.split('=')[1].split('.');
-      const deOtro = Buffer.from(JSON.stringify({ u: 'ariel', exp: Date.now() + 3600000 })).toString('base64url');
+      const [datos, firma] = sesionAdmin1.split('=')[1].split('.');
+      const deOtro = Buffer.from(JSON.stringify({ u: 'admin2', exp: Date.now() + 3600000 })).toString('base64url');
       assert.strictEqual((await api('/api/sesion', { cookie: `alan_sesion=${deOtro}.${firma}` })).estadoHttp, 401);
       assert.strictEqual((await api('/api/sesion', { cookie: `alan_sesion=${datos}.${firma.slice(0, -2)}xx` })).estadoHttp, 401);
       assert.strictEqual((await api('/api/sesion', { cookie: `alan_sesion=${datos}` })).estadoHttp, 401);
@@ -298,17 +298,17 @@ async function principal() {
     });
 
     await prueba('aislamiento: un usuario no ve, ni usa, ni borra las conversaciones de otro (RF-03)', async () => {
-      sesionAriel = (await iniciarSesion('ariel')).cookie;
-      const deArturo = (await api('/api/conversaciones')).cuerpo.conversaciones;
-      const deAriel = (await api('/api/conversaciones', { cookie: sesionAriel })).cuerpo.conversaciones;
-      assert.strictEqual(deAriel.length, 2);
-      assert.ok(!deAriel.some((c) => deArturo.some((x) => x.id === c.id)));
-      const ajena = deArturo[0].id;
-      assert.strictEqual((await leerConversacion(ajena, sesionAriel)).estadoHttp, 404);
-      assert.strictEqual((await api(`/api/conversaciones/${ajena}`, { metodo: 'DELETE', cookie: sesionAriel })).estadoHttp, 404);
-      const r = await chat({ conversacion: ajena, cookie: sesionAriel });
+      sesionAdmin2 = (await iniciarSesion('admin2')).cookie;
+      const deAdmin1 = (await api('/api/conversaciones')).cuerpo.conversaciones;
+      const deAdmin2 = (await api('/api/conversaciones', { cookie: sesionAdmin2 })).cuerpo.conversaciones;
+      assert.strictEqual(deAdmin2.length, 2);
+      assert.ok(!deAdmin2.some((c) => deAdmin1.some((x) => x.id === c.id)));
+      const ajena = deAdmin1[0].id;
+      assert.strictEqual((await leerConversacion(ajena, sesionAdmin2)).estadoHttp, 404);
+      assert.strictEqual((await api(`/api/conversaciones/${ajena}`, { metodo: 'DELETE', cookie: sesionAdmin2 })).estadoHttp, 404);
+      const r = await chat({ conversacion: ajena, cookie: sesionAdmin2 });
       assert.strictEqual(r.estadoHttp, 404);
-      assert.strictEqual((await leerConversacion(ajena)).estadoHttp, 200, 'la conversacion de Arturo sigue intacta');
+      assert.strictEqual((await leerConversacion(ajena)).estadoHttp, 200, 'la conversacion de admin1 sigue intacta');
     });
 
     // ---------- Nodos ----------
@@ -362,7 +362,7 @@ async function principal() {
       const post = (ruta, crudo) => api(ruta, { metodo: 'POST', crudo });
       assert.strictEqual((await post('/api/nodos/latido', '{}')).estadoHttp, 400);
       assert.strictEqual((await post('/api/nodos/latido', 'esto no es json')).estadoHttp, 400);
-      const id = await crearConversacion(sesionArturo);
+      const id = await crearConversacion(sesionAdmin1);
       const vacio = await post(`/api/conversaciones/${id}/mensajes`, '{"texto":"   "}');
       assert.strictEqual(vacio.estadoHttp, 400);
       assert.strictEqual(vacio.cuerpo.error, 'mensaje_vacio');
@@ -401,15 +401,15 @@ async function principal() {
       const pedido = A.ultimoPedido;
       assert.strictEqual(pedido.messages[0].role, 'system');
       assert.match(pedido.messages[0].content, /Eres Alan, el mayordomo/);
-      assert.match(pedido.messages[0].content, /señor Arturo/);
+      assert.match(pedido.messages[0].content, /señor Admin 1/);
       assert.ok(!pedido.messages[0].content.includes('{nombre}'));
       assert.strictEqual(pedido.max_tokens, 2048); // mensaje corto: el maximo de config/alan.json
       assert.strictEqual(pedido.temperature, 0.7);
       assert.ok(!pedido.messages[0].content.includes('GUÍA PARA ESCRIBIR DOCUMENTOS'), 'un saludo no lleva la guia de documentos');
       await chat({ texto: 'Hazme un informe en PDF sobre la energia solar' });
       assert.match(A.ultimoPedido.messages[0].content, /GUÍA PARA ESCRIBIR DOCUMENTOS/, 'un pedido de documento lleva la guia');
-      await chat({ texto: 'buen dia', cookie: sesionAriel });
-      assert.match(A.ultimoPedido.messages[0].content, /señor Ariel/);
+      await chat({ texto: 'buen dia', cookie: sesionAdmin2 });
+      assert.match(A.ultimoPedido.messages[0].content, /señor Admin 2/);
     });
 
     await prueba('contexto y persistencia: cada consulta lleva el historial y todo queda guardado (RF-07, RF-08, RF-09)', async () => {
@@ -430,7 +430,7 @@ async function principal() {
       assert.strictEqual(c.mensajes[3].tokensSalida, 5);
       assert.ok(!c.mensajes[3].incompleta);
       // En la base: la conversacion es del usuario y tiene una fila por mensaje, en orden
-      assert.deepStrictEqual(consultarDb('SELECT usuario FROM conversaciones WHERE id = ?', uno.conversacion), [{ usuario: 'arturo' }]);
+      assert.deepStrictEqual(consultarDb('SELECT usuario FROM conversaciones WHERE id = ?', uno.conversacion), [{ usuario: 'admin1' }]);
       const filas = consultarDb('SELECT orden, rol FROM mensajes WHERE conversacion = ? ORDER BY orden', uno.conversacion);
       assert.deepStrictEqual(filas.map((f) => `${f.orden}:${f.rol}`), ['0:usuario', '1:asistente', '2:usuario', '3:asistente']);
       // Es la primera de la lista y otra conversacion no se mezcla con esta
@@ -442,7 +442,7 @@ async function principal() {
     });
 
     await prueba(`una conversacion larga se recorta para no pasar el contexto de ${CONTEXTO} tokens`, async () => {
-      const id = await crearConversacion(sesionArturo);
+      const id = await crearConversacion(sesionAdmin1);
       for (let i = 1; i <= 4; i++) await chat({ conversacion: id, texto: `mensaje ${i} ${'x'.repeat(Math.round(CONTEXTO * 0.75))}` });
       const enviados = A.ultimoPedido.messages;
       const caracteres = enviados.reduce((s, m) => s + m.content.length, 0);
@@ -487,13 +487,13 @@ async function principal() {
 
     await prueba('buscar conversaciones (titulo y mensajes, solo las propias) y leer un documento enviado', async () => {
       const uno = await chat({ texto: 'Consulta sobre el ferrocarril de Asuncion' });
-      await chat({ texto: 'ferrocarril de Ariel', cookie: sesionAriel });
+      await chat({ texto: 'ferrocarril de admin2', cookie: sesionAdmin2 });
       const r = await api('/api/conversaciones/buscar?q=ferroCARRIL');
       assert.strictEqual(r.estadoHttp, 200);
       const ids = r.cuerpo.resultados.map((x) => x.id);
       assert.ok(ids.includes(uno.conversacion), 'encuentra la propia');
-      const deAriel = (await api('/api/conversaciones', { cookie: sesionAriel })).cuerpo.conversaciones.map((c) => c.id);
-      assert.ok(!ids.some((id) => deAriel.includes(id)), 'no encuentra las de otro usuario');
+      const deAdmin2 = (await api('/api/conversaciones', { cookie: sesionAdmin2 })).cuerpo.conversaciones.map((c) => c.id);
+      assert.ok(!ids.some((id) => deAdmin2.includes(id)), 'no encuentra las de otro usuario');
       assert.match(r.cuerpo.resultados.find((x) => x.id === uno.conversacion).fragmento, /ferrocarril/i);
       assert.deepStrictEqual((await api('/api/conversaciones/buscar?q=%25%25')).cuerpo.resultados, [], '%% no es comodin');
       assert.deepStrictEqual((await api('/api/conversaciones/buscar?q=a')).cuerpo.resultados, [], 'muy corta: nada');
@@ -502,45 +502,45 @@ async function principal() {
       const leido = await api(`/api/conversaciones/${conDoc.conversacion}/adjuntos/0`);
       assert.deepStrictEqual(leido.cuerpo, { nombre: 'nota.txt', texto: 'Texto completo del documento.' });
       assert.strictEqual((await api(`/api/conversaciones/${conDoc.conversacion}/adjuntos/1`)).estadoHttp, 404, 'la respuesta no tiene documento');
-      assert.strictEqual((await api(`/api/conversaciones/${conDoc.conversacion}/adjuntos/0`, { cookie: sesionAriel })).estadoHttp, 404, 'otro usuario no lo ve');
+      assert.strictEqual((await api(`/api/conversaciones/${conDoc.conversacion}/adjuntos/0`, { cookie: sesionAdmin2 })).estadoHttp, 404, 'otro usuario no lo ve');
     });
 
     await prueba('perfil: instrucciones propias (llegan al prompt despues de las de todos) y cambio de clave', async () => {
-      const p = await api('/api/perfil', { cookie: sesionAriel });
+      const p = await api('/api/perfil', { cookie: sesionAdmin2 });
       assert.strictEqual(p.estadoHttp, 200);
-      assert.strictEqual(p.cuerpo.usuario, 'ariel');
+      assert.strictEqual(p.cuerpo.usuario, 'admin2');
       assert.strictEqual(p.cuerpo.instrucciones, '');
-      const g = await api('/api/perfil', { metodo: 'PUT', cookie: sesionAriel, cuerpo: { instrucciones: '  Háblame en inglés.  ' } });
+      const g = await api('/api/perfil', { metodo: 'PUT', cookie: sesionAdmin2, cuerpo: { instrucciones: '  Háblame en inglés.  ' } });
       assert.strictEqual(g.estadoHttp, 200);
       assert.strictEqual(g.cuerpo.instrucciones, 'Háblame en inglés.');
-      assert.strictEqual((await api('/api/perfil', { cookie: sesionAriel })).cuerpo.instrucciones, 'Háblame en inglés.');
-      await chat({ texto: 'hola', cookie: sesionAriel });
+      assert.strictEqual((await api('/api/perfil', { cookie: sesionAdmin2 })).cuerpo.instrucciones, 'Háblame en inglés.');
+      await chat({ texto: 'hola', cookie: sesionAdmin2 });
       const sistema = A.ultimoPedido.messages[0].content;
-      assert.ok(sistema.indexOf('Eres Alan') < sistema.indexOf('PREFERENCIAS PROPIAS DE ARIEL'), 'primero las de todos, despues las del usuario');
+      assert.ok(sistema.indexOf('Eres Alan') < sistema.indexOf('PREFERENCIAS PROPIAS DE ADMIN 2'), 'primero las de todos, despues las del usuario');
       assert.match(sistema, /Háblame en inglés\.$/);
-      await chat({ texto: 'hola' }); // otro usuario: sin las instrucciones de Ariel
+      await chat({ texto: 'hola' }); // otro usuario: sin las instrucciones de admin2
       assert.ok(!A.ultimoPedido.messages[0].content.includes('PREFERENCIAS PROPIAS'));
-      assert.strictEqual((await api('/api/perfil', { metodo: 'PUT', cookie: sesionAriel, cuerpo: { instrucciones: 'x'.repeat(1001) } })).cuerpo.error, 'instrucciones_largas');
-      assert.strictEqual((await api('/api/perfil', { metodo: 'PUT', cookie: sesionAriel, cuerpo: { instrucciones: 5 } })).cuerpo.error, 'instrucciones_invalidas');
-      await api('/api/perfil', { metodo: 'PUT', cookie: sesionAriel, cuerpo: { instrucciones: '' } });
-      assert.strictEqual((await api('/api/perfil', { cookie: sesionAriel })).cuerpo.instrucciones, '');
+      assert.strictEqual((await api('/api/perfil', { metodo: 'PUT', cookie: sesionAdmin2, cuerpo: { instrucciones: 'x'.repeat(1001) } })).cuerpo.error, 'instrucciones_largas');
+      assert.strictEqual((await api('/api/perfil', { metodo: 'PUT', cookie: sesionAdmin2, cuerpo: { instrucciones: 5 } })).cuerpo.error, 'instrucciones_invalidas');
+      await api('/api/perfil', { metodo: 'PUT', cookie: sesionAdmin2, cuerpo: { instrucciones: '' } });
+      assert.strictEqual((await api('/api/perfil', { cookie: sesionAdmin2 })).cuerpo.instrucciones, '');
       assert.strictEqual((await api('/api/perfil', { cookie: '' })).estadoHttp, 401, 'sin sesion no hay perfil');
 
       // Clave: la actual mal -> 400; corta -> 400; bien -> la nueva sirve y la vieja no
-      const mal = await api('/api/perfil/clave', { metodo: 'POST', cookie: sesionAriel, cuerpo: { actual: 'otra', nueva: 'nueva-clave' } });
+      const mal = await api('/api/perfil/clave', { metodo: 'POST', cookie: sesionAdmin2, cuerpo: { actual: 'otra', nueva: 'nueva-clave' } });
       assert.strictEqual(mal.cuerpo.error, 'clave_incorrecta');
-      assert.strictEqual((await api('/api/perfil/clave', { metodo: 'POST', cookie: sesionAriel, cuerpo: { actual: CLAVES.ariel, nueva: '123' } })).cuerpo.error, 'clave_corta');
-      const ok = await api('/api/perfil/clave', { metodo: 'POST', cookie: sesionAriel, cuerpo: { actual: CLAVES.ariel, nueva: 'nueva-clave' } });
+      assert.strictEqual((await api('/api/perfil/clave', { metodo: 'POST', cookie: sesionAdmin2, cuerpo: { actual: CLAVES.admin2, nueva: '123' } })).cuerpo.error, 'clave_corta');
+      const ok = await api('/api/perfil/clave', { metodo: 'POST', cookie: sesionAdmin2, cuerpo: { actual: CLAVES.admin2, nueva: 'nueva-clave' } });
       assert.strictEqual(ok.estadoHttp, 200);
-      assert.strictEqual((await iniciarSesion('ariel', CLAVES.ariel)).estadoHttp, 401, 'la clave vieja ya no sirve');
-      assert.strictEqual((await iniciarSesion('ariel', 'nueva-clave')).estadoHttp, 200, 'la nueva si');
-      assert.strictEqual((await api('/api/perfil', { cookie: sesionAriel })).estadoHttp, 200, 'la sesion abierta sigue');
-      await api('/api/perfil/clave', { metodo: 'POST', cookie: sesionAriel, cuerpo: { actual: 'nueva-clave', nueva: CLAVES.ariel } });
-      assert.strictEqual((await iniciarSesion('ariel')).estadoHttp, 200, 'vuelve a la de siempre');
+      assert.strictEqual((await iniciarSesion('admin2', CLAVES.admin2)).estadoHttp, 401, 'la clave vieja ya no sirve');
+      assert.strictEqual((await iniciarSesion('admin2', 'nueva-clave')).estadoHttp, 200, 'la nueva si');
+      assert.strictEqual((await api('/api/perfil', { cookie: sesionAdmin2 })).estadoHttp, 200, 'la sesion abierta sigue');
+      await api('/api/perfil/clave', { metodo: 'POST', cookie: sesionAdmin2, cuerpo: { actual: 'nueva-clave', nueva: CLAVES.admin2 } });
+      assert.strictEqual((await iniciarSesion('admin2')).estadoHttp, 200, 'vuelve a la de siempre');
     });
 
     await prueba('documento adjunto: muy largo, vacio o mal formado se rechaza con 400 y no se guarda', async () => {
-      const id = await crearConversacion(sesionArturo);
+      const id = await crearConversacion(sesionAdmin1);
       const largo = await chat({ conversacion: id, texto: 'resumen', adjunto: { nombre: 'libro.pdf', texto: 'palabra '.repeat(Math.ceil(MAX_ADJUNTO / 8) + 100) } });
       assert.strictEqual(largo.estadoHttp, 400);
       assert.strictEqual(largo.cuerpo.error, 'adjunto_grande');
@@ -559,7 +559,7 @@ async function principal() {
     });
 
     await prueba('documento adjunto: en una conversacion larga se conserva aunque se recorten mensajes mas nuevos', async () => {
-      const id = await crearConversacion(sesionArturo);
+      const id = await crearConversacion(sesionAdmin1);
       await chat({ conversacion: id, texto: 'lea esto', adjunto: { nombre: 'base.txt', texto: 'DOCUMENTO ' + 'z'.repeat(Math.round(CONTEXTO * 1.1)) } });
       for (let i = 1; i <= 3; i++) await chat({ conversacion: id, texto: `pregunta ${i} ${'q'.repeat(Math.round(CONTEXTO * 0.6))}` });
       const enviados = A.ultimoPedido.messages;
@@ -573,7 +573,7 @@ async function principal() {
 
     await prueba('dos mensajes a la vez en la misma conversacion: el segundo recibe 409', async () => {
       await reposo();
-      const id = await crearConversacion(sesionArturo);
+      const id = await crearConversacion(sesionAdmin1);
       const primero = chat({ conversacion: id, tokens: 60 });
       await esperar(async () => (await nodoEnEstado('simA')).activas === 1, 'la primera consulta esta en curso');
       assert.strictEqual((await leerConversacion(id)).cuerpo.enCurso, true);
@@ -594,7 +594,7 @@ async function principal() {
       assert.strictEqual((await api(`/api/conversaciones/${r.conversacion}`, { metodo: 'DELETE' })).estadoHttp, 404);
       assert.ok(!(await api('/api/conversaciones')).cuerpo.conversaciones.some((c) => c.id === r.conversacion));
 
-      const id = await crearConversacion(sesionArturo);
+      const id = await crearConversacion(sesionAdmin1);
       const enCurso = chat({ conversacion: id, tokens: 300 }).catch(() => 'cortada');
       await esperar(async () => (await nodoEnEstado('simA')).activas === 1, 'la consulta esta en curso');
       assert.strictEqual((await api(`/api/conversaciones/${id}`, { metodo: 'DELETE' })).estadoHttp, 200);
@@ -1008,7 +1008,7 @@ async function principal() {
 
     await prueba('si el usuario detiene la respuesta: se corta en el nodo, se libera el slot y queda lo recibido', async () => {
       await reposo();
-      const id = await crearConversacion(sesionArturo);
+      const id = await crearConversacion(sesionAdmin1);
       const control = new AbortController();
       let recibidos = 0;
       await assert.rejects(chat({
@@ -1080,13 +1080,13 @@ async function principal() {
 
       // Consultas recientes: sin el texto de los mensajes
       const ultimaConsulta = e.consultas[0];
-      assert.strictEqual(ultimaConsulta.usuario, 'arturo');
+      assert.strictEqual(ultimaConsulta.usuario, 'admin1');
       assert.strictEqual(ultimaConsulta.resultado, 'ok');
       assert.strictEqual(ultimaConsulta.tokensSalida, 60);
       assert.strictEqual(ultimaConsulta.numero, 1);
       const resultados = new Set(e.consultas.map((c) => c.resultado));
       for (const r of ['ok', 'cancelada', 'cortada', 'ocupado', 'sin_nodos']) assert.ok(resultados.has(r), `falta una consulta "${r}"`);
-      assert.ok(e.consultas.some((c) => c.usuario === 'ariel'));
+      assert.ok(e.consultas.some((c) => c.usuario === 'admin2'));
       assert.ok(!JSON.stringify(e.consultas).includes('hola'), 'el registro no guarda el texto de los mensajes');
       assert.deepStrictEqual((await estado(`?consulta=${ultimaConsulta.n}`)).consultas, []);
     });
@@ -1121,15 +1121,15 @@ async function principal() {
       assert.strictEqual(c.primerRegistro, lineas[0].fecha);
 
       // Por usuario: los tres aparecen (aunque alguno no haya consultado) y cada uno con sus nodos
-      assert.deepStrictEqual(c.usuarios.map((u) => u.usuario).sort(), ['ariel', 'arturo', 'guillermo']);
+      assert.deepStrictEqual(c.usuarios.map((u) => u.usuario).sort(), ['admin1', 'admin2', 'admin3']);
       for (const u of c.usuarios) {
         const suyas = lineas.filter((l) => l.usuario === u.usuario);
         assert.deepStrictEqual(soloCuenta(u), cuenta(suyas), u.usuario);
-        assert.strictEqual(u.nombre.toLowerCase(), u.usuario);
+        assert.strictEqual(u.nombre.toLowerCase().replace(' ', ''), u.usuario);
         assert.deepStrictEqual(u.nodos.map((n) => n.nodo).sort(), [...new Set(suyas.filter((l) => l.nodo).map((l) => l.nodo))].sort());
         for (const n of u.nodos) assert.deepStrictEqual(soloCuenta(n), cuenta(suyas.filter((l) => l.nodo === n.nodo)), `${u.usuario} en ${n.nodo}`);
       }
-      assert.ok(c.usuarios.find((u) => u.usuario === 'arturo').nodos.length >= 2, 'a arturo lo atendieron los dos nodos');
+      assert.ok(c.usuarios.find((u) => u.usuario === 'admin1').nodos.length >= 2, 'a admin1 lo atendieron los dos nodos');
 
       // Por nodo: ordenados por numero, con su GPU; las consultas que no llegaron a un nodo no suman
       assert.deepStrictEqual(c.nodos.map((n) => n.numero), [...c.nodos.map((n) => n.numero)].sort((a, b) => a - b));
@@ -1191,7 +1191,7 @@ async function principal() {
 
     await prueba('paginas por ruta (sin .html) y archivos con sesion; no se puede salir de publico/', async () => {
       for (const ruta of ['/', '/nodos', '/consumo', '/perfil', '/carga', '/login']) {
-        const r = await api(ruta, { cookie: ruta === '/login' ? '' : sesionArturo });
+        const r = await api(ruta, { cookie: ruta === '/login' ? '' : sesionAdmin1 });
         assert.strictEqual(r.estadoHttp, 200, ruta);
         assert.match(r.cabeceras.get('content-type'), /text\/html/);
         assert.match(r.cabeceras.get('content-security-policy'), /script-src 'self' https:\/\/cdn\.jsdelivr\.net;/);
@@ -1248,7 +1248,7 @@ async function principal() {
       assert.strictEqual((await chat()).estadoHttp, 200);
       await esperar(async () => (await api('/api/consumo')).cuerpo.total.consultas === antes.total.consultas + 1, 'se cuenta la consulta nueva');
       const ultima = leerRegistro().pop();
-      assert.strictEqual(ultima.usuario, 'arturo');
+      assert.strictEqual(ultima.usuario, 'admin1');
       assert.strictEqual(ultima.resultado, 'ok');
     });
 
@@ -1256,11 +1256,11 @@ async function principal() {
       const viejos = path.join(DATOS, 'json-viejo');
       const usuarios = consultarDb('SELECT usuario, nombre, sal, hash FROM usuarios');
       const secreto = consultarDb("SELECT valor FROM ajustes WHERE clave = 'secretoSesion'")[0].valor;
-      fs.mkdirSync(path.join(viejos, 'conversaciones', 'ariel'), { recursive: true });
+      fs.mkdirSync(path.join(viejos, 'conversaciones', 'admin2'), { recursive: true });
       fs.writeFileSync(path.join(viejos, 'usuarios.json'), JSON.stringify(usuarios));
       fs.writeFileSync(path.join(viejos, 'secreto.key'), secreto + '\n');
       fs.writeFileSync(path.join(viejos, 'nodos.json'), JSON.stringify({ 'pc-vieja': 7 }));
-      fs.writeFileSync(path.join(viejos, 'conversaciones', 'ariel', '0123456789abcdef.json'), JSON.stringify({
+      fs.writeFileSync(path.join(viejos, 'conversaciones', 'admin2', '0123456789abcdef.json'), JSON.stringify({
         id: '0123456789abcdef', titulo: 'Conversacion vieja', creada: '2026-11-01T10:00:00.000Z', actualizada: '2026-11-01T10:01:00.000Z',
         mensajes: [
           { rol: 'usuario', texto: 'pregunta vieja', fecha: '2026-11-01T10:00:00.000Z' },
@@ -1268,22 +1268,22 @@ async function principal() {
         ],
       }));
       fs.writeFileSync(path.join(viejos, 'consultas.jsonl'), [
-        { fecha: '2026-11-01T10:01:00.000Z', usuario: 'ariel', conversacion: '0123456789abcdef', nodo: 'pc-vieja', numero: 7, gpu: 'GPU vieja', tokensEntrada: 10, tokensSalida: 20, tokensPorSegundo: 40, msPrimerToken: 300, msTotal: 900, intentos: 1, resultado: 'ok' },
-        { fecha: '2026-11-01T10:02:00.000Z', usuario: 'ariel', conversacion: '0123456789abcdef', nodo: null, numero: null, gpu: null, tokensEntrada: null, tokensSalida: null, tokensPorSegundo: null, msPrimerToken: null, msTotal: 5, intentos: 0, resultado: 'sin_nodos' },
+        { fecha: '2026-11-01T10:01:00.000Z', usuario: 'admin2', conversacion: '0123456789abcdef', nodo: 'pc-vieja', numero: 7, gpu: 'GPU vieja', tokensEntrada: 10, tokensSalida: 20, tokensPorSegundo: 40, msPrimerToken: 300, msTotal: 900, intentos: 1, resultado: 'ok' },
+        { fecha: '2026-11-01T10:02:00.000Z', usuario: 'admin2', conversacion: '0123456789abcdef', nodo: null, numero: null, gpu: null, tokensEntrada: null, tokensSalida: null, tokensPorSegundo: null, msPrimerToken: null, msTotal: 5, intentos: 0, resultado: 'sin_nodos' },
       ].map((l) => JSON.stringify(l)).join('\n') + '\n{"fecha":"2026-11-01T10:03:00.000Z","usu');
 
       await reiniciar({ ALAN_DB: path.join(DATOS, 'importada.db'), ALAN_DATOS_JSON: viejos });
       assert.match(salida, /Se importaron los datos viejos .*3 usuarios, 1 conversaciones \(2 mensajes\), 2 consultas, 1 numeros de nodo; 1 registros danados/);
-      assert.strictEqual((await api('/api/sesion', { cookie: sesionAriel })).estadoHttp, 200, 'la sesion abierta sigue valiendo');
-      const lista = (await api('/api/conversaciones', { cookie: sesionAriel })).cuerpo.conversaciones;
+      assert.strictEqual((await api('/api/sesion', { cookie: sesionAdmin2 })).estadoHttp, 200, 'la sesion abierta sigue valiendo');
+      const lista = (await api('/api/conversaciones', { cookie: sesionAdmin2 })).cuerpo.conversaciones;
       assert.deepStrictEqual(lista.map((c) => [c.titulo, c.mensajes]), [['Conversacion vieja', 2]]);
-      const vieja = (await api('/api/conversaciones/0123456789abcdef', { cookie: sesionAriel })).cuerpo;
+      const vieja = (await api('/api/conversaciones/0123456789abcdef', { cookie: sesionAdmin2 })).cuerpo;
       assert.strictEqual(vieja.mensajes[1].incompleta, true);
       assert.strictEqual(vieja.mensajes[1].motivo, 'cortada');
       const consumo = (await api('/api/consumo')).cuerpo;
       assert.deepStrictEqual([consumo.total.consultas, consumo.total.correctas, consumo.total.tokensSalida], [2, 1, 20]);
       assert.deepStrictEqual(consumo.nodos.map((n) => [n.nodo, n.numero, n.gpu]), [['pc-vieja', 7, 'GPU vieja']]);
-      assert.strictEqual((await iniciarSesion('guillermo')).estadoHttp, 200, 'las contrasenas se importan con su hash');
+      assert.strictEqual((await iniciarSesion('admin3')).estadoHttp, 200, 'las contrasenas se importan con su hash');
 
       // No importa dos veces: al arrancar de nuevo con la misma base no repite nada.
       await reiniciar({ ALAN_DB: path.join(DATOS, 'importada.db'), ALAN_DATOS_JSON: viejos });

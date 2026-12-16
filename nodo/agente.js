@@ -20,6 +20,7 @@
  * Sin dependencias: solo Node.js 18 o superior.
  * Uso:  node agente.js
  *       COORDINADOR=http://pc-coordinador:3000 node agente.js   (sobrescribe config.json)
+ *       IP_NODO=192.168.1.20 node agente.js                     (IP con la que se anuncia)
  */
 
 const fs = require('fs');
@@ -28,7 +29,7 @@ const http = require('http');
 const os = require('os');
 const { spawn, execFile, execFileSync } = require('child_process');
 
-const VERSION_AGENTE = '1.2.0';
+const VERSION_AGENTE = '1.2.1';
 const DIR = __dirname;
 const RUTA_CONFIG = path.join(DIR, 'config.json');
 const DIR_LOGS = path.join(DIR, 'logs');
@@ -69,9 +70,14 @@ function log(...partes) {
   try { fs.appendFileSync(archivoLog, linea + '\n'); } catch { /* sin log en disco */ }
 }
 
-// ---------- IP de Tailscale ----------
-function ipTailscale() {
-  if (cfg.ipTailscale) return cfg.ipTailscale;
+// ---------- IP del nodo ----------
+// La que alcanza el balanceador: IP_NODO (variable de entorno), la de config.json ("ip", que
+// escribe el instalador: la de Tailscale o, con --sin-tailscale, la de la red local) o, si no
+// hay, la de Tailscale de este equipo.
+function ipDelNodo() {
+  if (process.env.IP_NODO) return process.env.IP_NODO.trim();
+  if (cfg.ip) return cfg.ip;
+  if (cfg.ipTailscale) return cfg.ipTailscale; // config.json de un instalador anterior
   const candidatos = process.platform === 'win32'
     ? ['tailscale', 'C:\\Program Files\\Tailscale\\tailscale.exe']
     : ['tailscale'];
@@ -89,8 +95,8 @@ function ipTailscale() {
   }
   return null;
 }
-const IP = ipTailscale();
-if (!IP) log('AVISO: no se encontro la IP de Tailscale; el coordinador no podra alcanzar este nodo.');
+const IP = ipDelNodo();
+if (!IP) log('AVISO: no se encontro la IP del nodo (ni Tailscale ni "ip" en config.json); el coordinador no podra alcanzar este nodo.');
 
 // ---------- Estado ----------
 const estado = {
@@ -226,7 +232,7 @@ function iniciarLectorContadores() {
   if (apagando || lector) return;
   const proceso = spawn('powershell.exe', [
     '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-    '-File', path.join(DIR, 'metricas-gpu.ps1'),
+    '-File', path.join(DIR, 'scripts', 'metricas-gpu.ps1'),
     '-IntervaloSegundos', String(Math.round(INTERVALO_METRICAS_MS / 1000)),
     '-PidAgente', String(process.pid),
   ], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
