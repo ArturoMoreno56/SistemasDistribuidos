@@ -50,6 +50,15 @@ SIN TAILSCALE (TODOS LOS EQUIPOS EN LA MISMA RED LOCAL)
   3. El balanceador tiene que tener el puerto 3000 abierto para la red local.
   Detalle en README.md (raiz del repositorio), seccion 6.
 
+NODO EN LINUX (Ubuntu, Debian; x86_64 o ARM64)
+  Requisitos: sudo apt install -y git curl tar cmake build-essential, Node.js 18+ y,
+  con NVIDIA, el CUDA Toolkit (nvcc). Despues, en nodo/:
+    bash scripts/instalar-nodo-linux.sh [--sin-tailscale] [--flexible] [--modelo avanzado]
+  Compila llama.cpp en el equipo (5 a 15 minutos la primera vez) y hace lo mismo que
+  INSTALAR.bat. Abrir:  bash iniciar-nodo.sh   o como servicio de systemd:
+    bash scripts/instalar-nodo-linux.sh --servicio     (log: journalctl -u alan-nodo -f)
+  Detalle en README.md, seccion 6b.
+
 USAR EL NODO
   Iniciar:  doble clic en  nodo\iniciar-nodo.bat
             (dejar la ventana abierta; Ctrl+C para apagar)

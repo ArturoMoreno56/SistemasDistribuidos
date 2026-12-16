@@ -144,7 +144,7 @@ extraer_zip() { # zip destino
 paso "1/9 Sistema, herramientas y configuracion compartida"
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) ok "Windows con Git Bash" ;;
-  *) falla "Este script es para Windows con Git Bash (detectado: $(uname -s))." ;;
+  *) falla "Este script es para Windows con Git Bash (detectado: $(uname -s)). En Linux: bash scripts/instalar-nodo-linux.sh" ;;
 esac
 for c in curl cygpath powershell.exe sha256sum; do
   command -v "$c" >/dev/null 2>&1 || falla "Falta la herramienta '$c'. Reinstala Git for Windows."

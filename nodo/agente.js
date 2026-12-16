@@ -498,7 +498,7 @@ process.on('SIGINT', () => apagar(0));
 process.on('SIGTERM', () => apagar(0));
 
 // ---------- Arranque ----------
-log(`Nodo "${cfg.id}" | GPU: ${cfg.gpu} | IP Tailscale: ${IP || 'desconocida'}`);
+log(`Nodo "${cfg.id}" | GPU: ${cfg.gpu} | IP: ${IP || 'desconocida'}`);
 if (FLEXIBLE) log(`Nodo flexible: puede cargar ${MODELOS.map((m) => `${m.modeloNombre} (${m.paralelo} slots, ${m.tokensPorSegundo || '?'} t/s)`).join(' o ')}; arranca con ${actual.modeloNombre}`);
 log(COORDINADOR ? `Coordinador: ${COORDINADOR}` : 'Sin coordinador configurado: el nodo funciona solo (edita "coordinador" en config.json).');
 // Primero se ocupa el puerto del agente: si ya hay otro agente abierto, este se cierra

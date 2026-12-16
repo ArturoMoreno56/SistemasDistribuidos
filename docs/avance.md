@@ -4,6 +4,11 @@ Registro de lo hecho, lo probado y lo que sigue. Actualizar al cerrar cada sesio
 
 Descripcion completa del proyecto (para armar la documentacion final): `docs/DESCRIPCION_PROYECTO.md`. Guia general del repositorio: `README.md` en la raiz.
 
+## 16/12/2026 (tarde) - Nodos en Linux
+
+- `nodo/scripts/instalar-nodo-linux.sh` y `nodo/iniciar-nodo.sh`: cualquier equipo Linux (x86_64 o ARM64) puede ser nodo. Compila llama.cpp b11714 desde el codigo (no hay binarios CUDA para Linux), con las mismas opciones que `INSTALAR.bat` mas `--servicio` (systemd). Detalle en README, seccion 6b.
+- Probado en un contenedor Ubuntu 24.04 con backend cpu: instalacion completa (5,5 min), segunda ejecucion sin recompilar ni volver a verificar, y balanceador + nodo + consulta real a Alan. **Falta probarlo con CUDA y en ARM64.**
+
 ## 16/12/2026 - README, carpetas ordenadas y nodos sin Tailscale (agente 1.2.1)
 
 - `README.md` en la raiz para quien recibe el repositorio (el docente lo pidio; el repo pasa a publico): que es (proyecto del curso), guia rapida para armarlo en casa, estructura, modulos y como se conectan, instalacion con y sin Tailscale, los .bat, configuracion, Alan, como agregar modelos, credenciales, pruebas, problemas frecuentes y como publicar la web (Tailscale Funnel, Cloudflare Tunnel, playit + Caddy, puerto del router).

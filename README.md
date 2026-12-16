@@ -36,7 +36,7 @@ Registro de avance día a día: [`docs/avance.md`](docs/avance.md).
 3. [Requisitos](#3-requisitos)
 4. [Probar sin GPU (lo más rápido)](#4-probar-sin-gpu-lo-más-rápido)
 5. [Instalación con Tailscale (como lo usa el grupo)](#5-instalación-con-tailscale-como-lo-usa-el-grupo)
-6. [Instalación sin Tailscale (red local)](#6-instalación-sin-tailscale-red-local)
+6. [Instalación sin Tailscale (red local)](#6-instalación-sin-tailscale-red-local) y [nodo en Linux](#6b-nodo-en-linux)
 7. [Los .bat y scripts](#7-los-bat-y-scripts)
 8. [Configuración](#8-configuración)
 9. [Alan: personalidad y prompt](#9-alan-personalidad-y-prompt)
@@ -90,15 +90,17 @@ SistemaDistribuido/
   .ux-profile.md             decisiones de diseño de la web
   .gitignore / .gitattributes
 
-  nodo/                      KIT DEL NODO (se ejecuta en cada PC con GPU, Windows)
-    INSTALAR.bat             instala y configura el nodo (doble clic)
+  nodo/                      KIT DEL NODO (se ejecuta en cada PC con GPU, Windows o Linux)
+    INSTALAR.bat             instala y configura el nodo en Windows (doble clic)
     INSTALAR-FLEXIBLE.bat    instala el nodo como "flexible" (varios modelos, uno a la vez)
-    iniciar-nodo.bat         abre el nodo (agente + llama-server)
+    iniciar-nodo.bat         abre el nodo en Windows (agente + llama-server)
+    iniciar-nodo.sh          abre el nodo en Linux
     agente.js                agente del nodo: arranca llama-server, latidos, métricas
     LEEME.txt                guía corta del nodo
     scripts/
       instalar.ps1           instala Git, Node.js y Tailscale con winget y llama a instalar-nodo.sh
-      instalar-nodo.sh       instalador real (Git Bash): llama.cpp, modelo, sha256, benchmark, config, firewall
+      instalar-nodo.sh       instalador real en Windows (Git Bash): llama.cpp, modelo, sha256, benchmark, config, firewall
+      instalar-nodo-linux.sh instalador en Linux (x86_64 o ARM64): compila llama.cpp y hace lo mismo
       flexible.ps1           git pull + cierra el nodo + instala --flexible + lo vuelve a abrir
       metricas-gpu.ps1       lector de uso y memoria de GPUs AMD/Intel (lo inicia el agente)
       probar-nodo.sh         prueba un nodo (local o remoto)
@@ -183,7 +185,8 @@ Páginas de la web: `/login`, `/` (chat), `/nodos` (monitoreo en vivo), `/consum
 
 | Equipo | Sistema | Software | Hardware |
 |---|---|---|---|
-| Nodo | Windows 10/11 | Git (Git Bash), Node.js 18+, Tailscale (opcional, ver sección 6). `INSTALAR.bat` instala lo que falte con winget | GPU con 7 GB de VRAM o más (NVIDIA con CUDA, o AMD/Intel con Vulkan) y unos 6 GB de disco por modelo (15 GB con el avanzado) |
+| Nodo (Windows) | Windows 10/11 | Git (Git Bash), Node.js 18+, Tailscale (opcional, ver sección 6). `INSTALAR.bat` instala lo que falte con winget | GPU con 7 GB de VRAM o más (NVIDIA con CUDA, o AMD/Intel con Vulkan) y unos 6 GB de disco por modelo (15 GB con el avanzado) |
+| Nodo (Linux) | Ubuntu, Debian o derivados; x86_64 o ARM64 | Node.js 18+, cmake, compilador C++ y, con NVIDIA, el CUDA Toolkit (sección 6b) | GPU NVIDIA (CUDA) o con Vulkan, 7 GB o más |
 | Balanceador | Linux o Windows | Node.js **22.13 o superior** (por `node:sqlite`) | sin GPU, menos de 100 MB de RAM |
 | Evaluación | cualquiera | Node.js 18+ | - |
 
@@ -276,6 +279,28 @@ Para una prueba rápida sin reinstalar, el agente acepta la IP por variable de e
 
 **Seguridad:** la API de los nodos (8080/8090) no tiene autenticación; por eso el firewall la limita a la red del clúster. No exponer esos puertos a Internet. El acceso por Internet de la web (opcional) se hace solo con el balanceador, detrás de HTTPS (ver `balanceador/despliegue/Caddyfile`).
 
+### 6b. Nodo en Linux
+
+Cualquier equipo Linux con GPU puede ser nodo, también ARM64 (por ejemplo, equipos NVIDIA con DGX OS y memoria unificada). La diferencia con Windows: llama.cpp no publica binarios con CUDA para Linux, así que el instalador **lo compila en el equipo** (la primera vez tarda de 5 a 15 minutos).
+
+1. Herramientas (Ubuntu o Debian):
+   ```bash
+   sudo apt update && sudo apt install -y git curl tar cmake build-essential
+   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs
+   ```
+   Con NVIDIA hace falta además el driver y el **CUDA Toolkit** (`nvcc`): `sudo apt install -y nvidia-cuda-toolkit`, o el de developer.nvidia.com. En DGX OS ya viene en `/usr/local/cuda`. Las GPUs más nuevas necesitan un CUDA reciente (12.8 o superior; 13 para las de arquitectura 12.x).
+2. Clonar el repositorio y, en `nodo/`:
+   ```bash
+   bash scripts/instalar-nodo-linux.sh                    # con Tailscale
+   bash scripts/instalar-nodo-linux.sh --sin-tailscale    # red local
+   ```
+   Acepta las mismas opciones que `INSTALAR.bat` (`--modelo`, `--flexible`, `--sin-benchmark`...) y además `--servicio`. Detecta la GPU (CUDA, si no Vulkan, si no procesador), compila solo para la arquitectura de esa GPU, descarga y verifica el modelo, mide la velocidad, genera `config.json` y, si `ufw` está activo, abre los puertos solo para la red del clúster.
+3. Abrir el nodo: `bash iniciar-nodo.sh`. O dejarlo como **servicio** que arranca con el equipo: `bash scripts/instalar-nodo-linux.sh --servicio` (log con `journalctl -u alan-nodo -f`).
+
+Variables útiles: `BACKEND=cuda|vulkan|cpu`, `CUDA_ARCH=121` (si no detecta la arquitectura), `JOBS=4` (si se queda sin memoria al compilar), `IP_NODO`, `COORDINADOR`. Si la compilación falla, el detalle queda en `nodo/logs/compilacion-llama.log`.
+
+Con memoria unificada (GPU y procesador comparten la RAM), llama.cpp informa toda la memoria del equipo como disponible: el nodo puede cargar modelos grandes (ver sección 10 para agregar uno que solo atiendan esos equipos, subiendo su `vramMinimaMB`).
+
 ---
 
 ## 7. Los .bat y scripts
@@ -289,6 +314,8 @@ Todos los `.bat` están en la carpeta de su módulo y se abren con doble clic. L
 | `nodo/iniciar-nodo.bat` | Abre el agente, que arranca llama-server y empieza a latir. Dejar la ventana abierta; Ctrl+C lo cierra. | variables `COORDINADOR`, `IP_NODO` |
 | `balanceador/iniciar-balanceador.bat` | Abre el balanceador en Windows. La primera vez instala Express (`npm ci`). | variable `PUERTO` |
 | `balanceador/iniciar-balanceador.sh` | Lo mismo en Linux (lo usa el servicio de systemd). Verifica Node 22.13+. | - |
+| `nodo/scripts/instalar-nodo-linux.sh` | Instalador del nodo en Linux (sección 6b). | las de `INSTALAR.bat` y `--servicio`; variables `BACKEND`, `CUDA_ARCH`, `JOBS`, `IP_NODO`, `COORDINADOR` |
+| `nodo/iniciar-nodo.sh` | Abre el nodo en Linux (equivalente a `iniciar-nodo.bat`). | - |
 | `nodo/scripts/probar-nodo.sh` | Prueba un nodo: agente, `/health` y una consulta real. | `bash scripts/probar-nodo.sh [ip]`, `--todos` (equipos de Tailscale) |
 | `nodo/scripts/instalar-nodo.sh` | El instalador real (lo llama `INSTALAR.bat`). Desde Git Bash: `bash scripts/instalar-nodo.sh [opciones]`. | variables `COORDINADOR`, `IP_NODO`, `BACKEND=vulkan` |
 
