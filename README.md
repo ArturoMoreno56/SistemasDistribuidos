@@ -1,6 +1,6 @@
 # Alan: clúster distribuido de IA local
 
-> **Proyecto académico.** Trabajo final del curso **Sistemas Distribuidos y Multiagentes**, carrera de Ingeniería Informática, Universidad de la Integración de las Américas (UNIDA), Paraguay, 2026. Grupo: Arturo, Ariel y Guillermo.
+> **Proyecto académico.** Trabajo final del curso **Sistemas Distribuidos y Multiagentes**, carrera de Ingeniería Informática, Universidad de la Integración de las Américas (UNIDA), Paraguay, 2026. 
 >
 > El repositorio es público para que cualquiera pueda estudiarlo o armar su propio clúster en casa. Lo evaluado en el curso es la **infraestructura distribuida** (balanceo de carga, tolerancia a fallos, transparencia, escalabilidad); las funciones del chat son secundarias. No es un producto terminado: es un MVP hecho en alrededor de un mes.
 
